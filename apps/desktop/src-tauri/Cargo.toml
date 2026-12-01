@@ -1,6 +1,6 @@
 [package]
 name = "siwon-billing"
-version = "0.1.0"
+version = "0.1.1"
 description = "시원국반찬 빌링"
 authors = ["WisdomIT"]
 edition = "2024"
