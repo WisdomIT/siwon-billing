@@ -38,7 +38,7 @@
   },
   "plugins": {
     "updater": {
-      "pubkey": "REPLACE_WITH_TAURI_UPDATER_PUBLIC_KEY",
+      "pubkey": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDI4MEQwQTI3QjZCQjM2QkUKUldTK05ydTJKd29OS0x0ZWUxeVl1WUpOd1FQN2J5MzFjZWRmQXhwQTNtR2o1OS94cWlaWFFlMGgK",
       "endpoints": [
         "https://github.com/WisdomIT/siwon-billing/releases/latest/download/latest.json"
       ],
