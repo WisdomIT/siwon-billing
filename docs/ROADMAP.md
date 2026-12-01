@@ -15,7 +15,7 @@
 ## M1. 계산 엔진
 
 - `packages/engine`: resolveVersion, buildCalendar, buildChargeLines, buildInvoiceDraft, computeBalance, diffCalendars
-- `TEST_CASES.md` TC01~TC35 전부 통과
+- `TEST_CASES.md` TC01~TC42 전부 통과
 - **완료 조건**: UI 없이 테스트만으로 모든 시나리오 검증
 
 ## M2. 저장소·명령 계층

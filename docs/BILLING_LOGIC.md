@@ -86,6 +86,20 @@ function unitPriceAt(customer, store, d): number {
 }
 ```
 
+### 기준 가격 (plan)
+
+반찬 가격은 같지만 **주 몇 회 받는지·가정/회사**에 따라 1회(1인분) 가격이 다르다. 그래서 "가정 주3회", "가정 주2회", "회사 주3회" 같은 **기준 가격**을 여러 개 두고, 고객은 그중 하나를 고른다(`mode: 'plan', planId`). 기준 가격의 단가도 시작일이 있는 버전으로 쌓는다.
+
+```ts
+type CustomerPriceVersion =
+  | { mode: 'inherit' } | { mode: 'plan'; planId } | { mode: 'fixed'; unitPrice };
+StoreRules.plans: Record<planId, StorePriceVersion[]>
+// plan → resolveVersion(store.plans[planId], d) 없으면 NO_PLAN_PRICE
+```
+
+- 기준 가격은 사장님이 **직접 고른다**. 요일을 바꿔 주 횟수가 달라지면 화면이 "기준 가격도 바꿀까요?"를 묻고, 고르면 같은 시작일로 단가 버전을 함께 추가한다(TC39).
+- 기준 가격의 단가가 바뀌면 그 기준 가격을 고른 고객만 바뀐다(TC38).
+
 - 고객 단가 버전이 없으면 inherit으로 본다.
 - 가게 기본 단가가 바뀌어도 `fixed` 고객은 영향받지 않는다(TC12).
 - **배달일의 단가는 실제 배달 날짜 기준이다.** 대체 배달도 실제로 배달한 날짜의 단가를 쓴다.
@@ -106,6 +120,7 @@ interface StoreDay {
 - `move`: 그날 예정된 배달을 `moveTo` 날짜로 옮긴다. **원래 날짜의 수량**을 가져간다.
 - 그날 배달이 예정되지 않은 고객은 영향 없음(TC05).
 - 대체일에 이미 같은 고객의 배달이 있으면 **수량을 합산**하고 `MERGED` 플래그를 단다(TC06, Open Question Q2).
+- **집마다 다르게**: 가게가 쉬거나 옮기는 날에도 어떤 집은 안 받고, 어떤 집은 내일, 어떤 집은 금요일에 받을 수 있다. 가게 일정은 **기본값**(모두 쉼 / 모두 ○일로)이고, 기본과 다른 집만 `StoreDayException { date, action: 'skip' | 'move', moveTo? }`으로 저장한다. 엔진은 그 고객의 달력을 만들 때 예외를 가게 일정 위에 덮어쓴 뒤 같은 규칙(합산·MERGED·월 경계)으로 처리한다(TC40~TC42). 가게 일정이 없는 날의 예외는 무시한다.
 - 공휴일(`Holiday`)은 자동으로 가게 일정을 만들지 않는다. UI가 "이날 공휴일인데 쉬나요?"라고 **제안**만 한다.
 
 ### 월 경계
@@ -126,7 +141,7 @@ interface DayOverride {
 
 - **설정(set) 의미**다. 더하기가 아니다. 대체로 합산된 날(2)에 override quantity=1이면 결과는 1.
 - 패턴에 없는 날에 quantity>0이면 **추가 배달**(TC15).
-- 가게 휴무일에 quantity>0 override가 있으면 배달로 계산하되 `CLOSED_BUT_OVERRIDDEN` 경고를 단다(TC18).
+- 가게 휴무일에 quantity>0 override가 있으면 배달로 계산하되 `CLOSED_BUT_OVERRIDDEN` 경고를 단다(TC18). 이때 그날의 휴무 취소 기록(`cancelled`)은 지운다(결국 배달했으므로 영수증에 "휴무" 각주가 나가면 안 됨).
 - quantity와 unitPrice는 독립적으로 지정할 수 있다.
 
 ## §7. 달력 생성 의사코드
@@ -220,7 +235,7 @@ interface Adjustment {
 
 ## §9. 잠금 (지난 날짜 보호)
 
-- `lockedThrough`: 이 날짜까지(포함)의 배달 결과는 확정된 것으로 본다. 기본은 **매일 자동으로 어제까지** 잠김(설정으로 끌 수 있음).
+- `lockedThrough`: 이 날짜까지(포함)의 배달 결과는 확정된 것으로 본다. 기본은 **매일 자동으로 어제까지** 잠김(설정으로 끌 수 있음). 구현: `auto_lock='1'`이면 `today − 1`, 아니면 없음(저장하지 않고 계산, D37).
 - 청구서를 발행한 달은 그 달 전체가 잠긴 것으로 본다.
 - 명령 검증 단계에서 **변경 전/후 달력을 계산해 잠긴 날짜의 결과가 달라지는지** 비교한다.
   - 달라지지 않으면 그대로 허용
@@ -263,12 +278,26 @@ now ≥ sameDayCutoff               → 기본 시작일 = 내일
 
 ## §13. 엔진 공개 API
 
+구현: `packages/engine/src` (M1). 아래는 실제 시그니처 요약이다.
+
 ```ts
-buildCalendar(input): CalendarResult            // DeliveryDay[] + cancelled[] + warnings[]
-buildChargeLines(days): ChargeLine[]
-buildInvoiceDraft(input): InvoiceDraft          // lines, adjustments, rounding, total
-computeBalance(invoices, payments, asOf): BalanceResult
-diffCalendars(before, after, lockedThrough): CalendarDiff  // 미리보기·잠금 검증 공용
+buildCalendar({ month, customer, store, storeDays, overrides }): CalendarResult
+  // CalendarResult = { month, days: DeliveryDay[], cancelled: CancelledDay[], warnings }
+  // DeliveryDay: date, quantity, unitPrice, source, movedFrom[], flags[], notes[](공개),
+  //              internalNotes[](화면 전용), quantityOverridden, priceOverridden
+  // CancelledDay: date, reason('store_closed'|'customer_skip'), quantity, publicNote?
+buildChargeLines(days): ChargeLine[]                        // { unitPrice, quantity, amount, dates }
+buildInvoiceDraft({ lines, adjustments, roundingUnit }): InvoiceDraft
+  // { lines, subtotal, adjustments(공개 문구만), preRoundingTotal, rounding, total, warnings }
+computeBalance({ invoices, payments, asOf }): BalanceResult  // FIFO 배분, 청구서별 상태
+computePreviousBalance({ invoices, payments, month, asOf }): number
+diffCalendars(before, after, { lockedThrough, issuedMonths? }): CalendarDiff
+  // { changes, lockedChanges, issuedMonthsAffected, codes: RETROACTIVE_CHANGE | ISSUED_MONTH_AFFECTED }
+resolveVersion(versions, d) / unitPriceAt(customer, store, d)   // store.plans: 기준 가격
 ```
 
-모든 함수는 같은 입력에 같은 출력을 내야 한다(결정적). 테스트는 `TEST_CASES.md`.
+- 발행된 달의 변경은 그 달 전체가 잠긴 것으로 보므로 `RETROACTIVE_CHANGE`와 `ISSUED_MONTH_AFFECTED`가 함께 나온다.
+- 입력 계약 위반(정수 아님, 잘못된 날짜, 가게 단가 없음, moveTo 없음)은 `EngineError(code)`를 던진다.
+- `AdjustmentLine`과 `InvoiceDraft`에는 `internalMemo`가 들어가지 않는다(절대 규칙 8).
+
+모든 함수는 같은 입력에 같은 출력을 내야 한다(결정적). 입력 배열의 순서에도 영향받지 않는다. 테스트는 `TEST_CASES.md`.

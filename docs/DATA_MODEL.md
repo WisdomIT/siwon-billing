@@ -10,6 +10,8 @@
 
 ## 테이블
 
+> 실제 스키마: `apps/desktop/src-tauri/migrations/0001_init.sql`. TS 행 타입은 `packages/commands/src/schema.ts`, Rust 허용 목록은 `src-tauri/src/db.rs`의 `TABLES`. 셋이 어긋나면 테스트가 실패한다.
+
 ```sql
 -- 메타
 CREATE TABLE meta (
@@ -69,6 +71,18 @@ CREATE TABLE customer_price_versions (
   CHECK ((mode='fixed') = (unit_price IS NOT NULL))
 );
 
+-- 기준 가격 (0002_price_plans.sql): "가정 주3회" 등 1회(1인분) 가격. 고객이 하나를 고른다
+CREATE TABLE price_plans (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+  archived_at TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE price_plan_versions (
+  id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES price_plans(id),
+  effective_from TEXT NOT NULL, unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+  created_seq INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+-- customer_price_versions: mode IN ('inherit','plan','fixed'), plan_id (mode='plan'일 때만)
+
 CREATE TABLE holidays (
   date TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -82,6 +96,16 @@ CREATE TABLE store_days (
   public_note   TEXT,
   internal_memo TEXT,
   CHECK ((kind='move') = (move_to IS NOT NULL))
+);
+
+-- 가게 일정의 고객별 예외 (0003): 쉬는/옮기는 날, 기본과 다르게 받는 집만
+CREATE TABLE store_day_exceptions (
+  date TEXT NOT NULL REFERENCES store_days(date),
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  action TEXT NOT NULL CHECK (action IN ('skip','move')),
+  move_to TEXT,
+  PRIMARY KEY (date, customer_id),
+  CHECK ((action = 'move') = (move_to IS NOT NULL))
 );
 
 CREATE TABLE day_overrides (
@@ -140,18 +164,22 @@ CREATE TABLE command_log (
   seq          INTEGER PRIMARY KEY,
   batch_id     TEXT NOT NULL,             -- 한 번의 '적용'으로 묶인 명령들
   type         TEXT NOT NULL,
+  summary      TEXT NOT NULL DEFAULT '',  -- batch 요약(최근 변경 목록용)
   payload_json TEXT NOT NULL,
   inverse_json TEXT NOT NULL,             -- 실행 취소용 역명령
   origin       TEXT NOT NULL CHECK (origin IN ('ui','assistant','system','import')),
   retroactive  INTEGER NOT NULL DEFAULT 0,
   undone_at    TEXT,
+  redo_dropped_at TEXT,                   -- 새 batch가 생겨 다시 실행할 수 없게 된 시각
   created_at   TEXT NOT NULL
 );
 ```
 
 ## 메모
 
-- `created_seq`는 `command_log.seq`를 그대로 쓰면 된다.
+- `created_seq`는 `command_log.seq`를 그대로 쓴다(명령 하나당 seq 하나).
+- `payload_json`에는 적용할 때 정해진 id까지 채운 명령을 저장한다(다시 실행 시 같은 id). `inverse_json`은 그 명령이 바꾼 행의 '바뀌기 전 값' 목록이다(HISTORY D36).
+- 잠금 기준일은 저장하지 않는다. `settings.auto_lock = '1'`이면 '오늘 − 1일'로 계산한다(D37). `meta`에는 `schema_version`, `app_version_last_run`만 둔다.
 - `day_overrides`는 (고객, 날짜)당 1행. "이날만 바꾸기"를 해제하면 행 삭제(역명령으로 복원 가능).
 - `store_days`도 날짜당 1행.
 - `snapshot_json`에는 고객 표시 이름, 가게 정보, 단위 표기까지 넣는다. 나중에 고객 이름이 바뀌어도 발행본은 그대로여야 한다.

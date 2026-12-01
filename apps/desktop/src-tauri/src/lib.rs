@@ -1,8 +1,116 @@
+mod db;
+
+use db::{AppError, MutationIn};
+use serde_json::Value;
+use std::path::PathBuf;
+use std::sync::Mutex;
+use tauri::{Manager, State};
+
+/// 앱 데이터 폴더의 DB 연결. 열기·마이그레이션에 실패하면 그 오류를 들고 있다가
+/// 화면이 처음 불러올 때 보여 준다(앱이 조용히 꺼지지 않도록).
+struct AppDb {
+    conn: Mutex<Result<rusqlite::Connection, AppError>>,
+    data_dir: PathBuf,
+}
+
+fn stamp() -> String {
+    chrono::Local::now().format("%Y%m%d_%H%M%S").to_string()
+}
+
+fn with_conn<T>(
+    db: &State<'_, AppDb>,
+    f: impl FnOnce(&mut rusqlite::Connection) -> Result<T, AppError>,
+) -> Result<T, AppError> {
+    let mut guard = db.conn.lock().map_err(|_| {
+        AppError::new(
+            "LOCK_FAILED",
+            "잠시 문제가 생겼어요. 앱을 껐다가 다시 열어 주세요.",
+            "mutex poisoned",
+        )
+    })?;
+    match guard.as_mut() {
+        Ok(conn) => f(conn),
+        Err(e) => Err(e.clone()),
+    }
+}
+
+/// 앱 시작 시 전체 데이터 읽기
+#[tauri::command]
+fn load_state(db: State<'_, AppDb>) -> Result<Value, AppError> {
+    with_conn(&db, |conn| db::load_state(conn))
+}
+
+/// 명령 계층(`@siwon/commands`)이 만든 행 변경을 한 트랜잭션으로 저장. 반환값 = 다음 seq
+#[tauri::command]
+fn apply_mutations(
+    db: State<'_, AppDb>,
+    expected_next_seq: i64,
+    mutations: Vec<MutationIn>,
+) -> Result<i64, AppError> {
+    with_conn(&db, |conn| {
+        db::apply_mutations(conn, expected_next_seq, &mutations)
+    })
+}
+
+/// 지금 백업. 업데이트 설치 직전(`pre-update-vX.Y.Z`) 등에서 부른다. 반환값 = 백업 파일 경로
+#[tauri::command]
+fn backup_now(db: State<'_, AppDb>, reason: String) -> Result<String, AppError> {
+    let data_dir = db.data_dir.clone();
+    with_conn(&db, |conn| {
+        let dir = db::backup_dir(conn, &data_dir);
+        db::backup_to(conn, &dir, &reason, &stamp()).map(|p| p.to_string_lossy().into_owned())
+    })
+}
+
+fn open_db(
+    data_dir: &std::path::Path,
+    app_version: &str,
+) -> Result<rusqlite::Connection, AppError> {
+    std::fs::create_dir_all(data_dir).map_err(|e| {
+        AppError::new(
+            "OPEN_FAILED",
+            "데이터 폴더를 만들지 못했어요. 앱을 껐다가 다시 열어 주세요.",
+            e.to_string(),
+        )
+    })?;
+    let mut conn = db::open(&data_dir.join("siwon-billing.db"))?;
+    let backups = db::backup_dir(&conn, data_dir);
+    // 업데이트 후 첫 실행: 마이그레이션 직전 백업 (STORAGE_BACKUP.md)
+    db::migrate(&mut conn, app_version, |c| {
+        db::backup_to(
+            c,
+            &backups,
+            &format!("pre-migrate-v{app_version}"),
+            &stamp(),
+        )
+    })?;
+    db::load_bundled_holidays(&mut conn)?;
+    Ok(conn)
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .setup(|app| {
+            let data_dir = app.path().app_data_dir()?;
+            let version = app.package_info().version.to_string();
+            let conn = open_db(&data_dir, &version);
+            if let Err(e) = &conn {
+                eprintln!("db open failed: {e}");
+            }
+            app.manage(AppDb {
+                conn: Mutex::new(conn),
+                data_dir,
+            });
+            Ok(())
+        })
+        .invoke_handler(tauri::generate_handler![
+            load_state,
+            apply_mutations,
+            backup_now
+        ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }
