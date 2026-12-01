@@ -126,7 +126,7 @@ interface DayOverride {
 
 - **설정(set) 의미**다. 더하기가 아니다. 대체로 합산된 날(2)에 override quantity=1이면 결과는 1.
 - 패턴에 없는 날에 quantity>0이면 **추가 배달**(TC15).
-- 가게 휴무일에 quantity>0 override가 있으면 배달로 계산하되 `CLOSED_BUT_OVERRIDDEN` 경고를 단다(TC18).
+- 가게 휴무일에 quantity>0 override가 있으면 배달로 계산하되 `CLOSED_BUT_OVERRIDDEN` 경고를 단다(TC18). 이때 그날의 휴무 취소 기록(`cancelled`)은 지운다(결국 배달했으므로 영수증에 "휴무" 각주가 나가면 안 됨).
 - quantity와 unitPrice는 독립적으로 지정할 수 있다.
 
 ## §7. 달력 생성 의사코드
@@ -263,12 +263,26 @@ now ≥ sameDayCutoff               → 기본 시작일 = 내일
 
 ## §13. 엔진 공개 API
 
+구현: `packages/engine/src` (M1). 아래는 실제 시그니처 요약이다.
+
 ```ts
-buildCalendar(input): CalendarResult            // DeliveryDay[] + cancelled[] + warnings[]
-buildChargeLines(days): ChargeLine[]
-buildInvoiceDraft(input): InvoiceDraft          // lines, adjustments, rounding, total
-computeBalance(invoices, payments, asOf): BalanceResult
-diffCalendars(before, after, lockedThrough): CalendarDiff  // 미리보기·잠금 검증 공용
+buildCalendar({ month, customer, store, storeDays, overrides }): CalendarResult
+  // CalendarResult = { month, days: DeliveryDay[], cancelled: CancelledDay[], warnings }
+  // DeliveryDay: date, quantity, unitPrice, source, movedFrom[], flags[], notes[](공개),
+  //              internalNotes[](화면 전용), quantityOverridden, priceOverridden
+  // CancelledDay: date, reason('store_closed'|'customer_skip'), quantity, publicNote?
+buildChargeLines(days): ChargeLine[]                        // { unitPrice, quantity, amount, dates }
+buildInvoiceDraft({ lines, adjustments, roundingUnit }): InvoiceDraft
+  // { lines, subtotal, adjustments(공개 문구만), preRoundingTotal, rounding, total, warnings }
+computeBalance({ invoices, payments, asOf }): BalanceResult  // FIFO 배분, 청구서별 상태
+computePreviousBalance({ invoices, payments, month, asOf }): number
+diffCalendars(before, after, { lockedThrough, issuedMonths? }): CalendarDiff
+  // { changes, lockedChanges, issuedMonthsAffected, codes: RETROACTIVE_CHANGE | ISSUED_MONTH_AFFECTED }
+resolveVersion(versions, d) / unitPriceAt(customer, store, d)
 ```
 
-모든 함수는 같은 입력에 같은 출력을 내야 한다(결정적). 테스트는 `TEST_CASES.md`.
+- 발행된 달의 변경은 그 달 전체가 잠긴 것으로 보므로 `RETROACTIVE_CHANGE`와 `ISSUED_MONTH_AFFECTED`가 함께 나온다.
+- 입력 계약 위반(정수 아님, 잘못된 날짜, 가게 단가 없음, moveTo 없음)은 `EngineError(code)`를 던진다.
+- `AdjustmentLine`과 `InvoiceDraft`에는 `internalMemo`가 들어가지 않는다(절대 규칙 8).
+
+모든 함수는 같은 입력에 같은 출력을 내야 한다(결정적). 입력 배열의 순서에도 영향받지 않는다. 테스트는 `TEST_CASES.md`.
