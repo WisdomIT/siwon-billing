@@ -1,7 +1,7 @@
 # HANDOFF — 이관 문서
 
 작성일: 2026-12-01
-상태: **M1 완료** (2026-12-01) — 계산 엔진 + TC01~TC36 자동 테스트 통과. 다음은 M2 저장소·명령 계층
+상태: **M2 완료** (2026-12-01) — 저장소(SQLite)·명령 계층·실행 취소. 다음은 M3 핵심 UI
 
 ## 1. 이 프로젝트를 한 문단으로
 
@@ -61,14 +61,21 @@
 - [x] M0 v0.1.0 실제 PC 설치 점검(Windows·macOS) → 게시 (2026-12-01)
 - [x] M0 v0.1.1 릴리즈 → 설치된 0.1.0이 앱 안에서 0.1.1로 자동 업데이트됨 (Windows·macOS 확인, 2026-12-01). **M0 완료**
 - [x] M1 계산 엔진 `packages/engine`: resolveVersion, buildCalendar, buildChargeLines, buildInvoiceDraft, computeBalance·computePreviousBalance, diffCalendars. TC01~TC36 + 날짜·계약 테스트 (46개)
-- [ ] M2 저장소·명령 계층 ← **다음**
+- [x] M2 SQLite 스키마(`src-tauri/migrations/0001_init.sql`) + 마이그레이션 러너(이미 쓰던 DB는 마이그레이션 직전 자동 백업), `load_state`·`apply_mutations`·`backup_now` (Rust 테스트 10개)
+- [x] M2 `packages/commands`: 명령 전체(고객·요일·단가·가게 일정·이날만·조정·발행·재발행·무효·입금·공휴일·설정) 검증, 미리보기(지난 날짜·발행 달 확인), 실행 취소·다시 실행. 명령으로 TC 시나리오 재현 = 엔진 결과 일치 (JS 테스트 63개 추가, 총 109개)
+- [x] M2 업데이트 설치 직전 자동 백업(`beforeInstall` → `backup_now`), 저장 중이면 업데이트 안내 미룸(`isBusy`)
+- [ ] M3 핵심 UI ← **다음**
 
 ## 5. 다음 할 일 (순서대로)
 
-1. **M2**: SQLite 스키마(`DATA_MODEL.md`) + 마이그레이션 러너(Rust) → `packages/commands` 명령 정의·검증·역명령 → 미리보기(임시 트랜잭션 + `diffCalendars`) → 잠금·발행 검사 → undo/redo.
-2. M2 명령 검증에 넣을 것(엔진은 막지 않음): `storeDay.set(move)`의 `moveTo`는 원래 날짜 ±14일 이내(달력 계산 여유 범위), `moveTo`가 다른 가게 일정(휴무·대체) 날짜면 거부 또는 경고, 같은 `effectiveFrom` 버전은 `createdSeq`(= `command_log.seq`)로 구분.
-3. 릴리즈 절차는 v0.1.0·v0.1.1로 검증됨: `pnpm release:version <ver>` → `dev`에 push → `dev → main` PR(merge commit) → 초안 점검 → 게시.
-4. 남은 업데이터 작업(M2 이후): 설치 전 DB 백업(`useAutoUpdate`의 `beforeInstall`에 `backup_now` 연결), "다음에 켤 때" 자동 설치, 마감·발행 중 미루기(`isBusy`), 설정 > 정보 화면.
+1. **M3 핵심 UI** (`ROADMAP.md`): 고객 등록·변경 마법사, 월 표, 가게 일정 패널, 실행 취소 버튼·최근 변경 목록.
+   - 화면은 `apps/desktop/src/data/dataStore.ts`를 쓴다: `prepare(batch)` → 미리보기(`impact`, `requires`) → 확인 → `commit(prepared, 확인)`. 금액·달력은 `computeMonth`(엔진)로만 계산.
+   - `requires.retroactive` → "지난 날짜 N일의 배달 내역이 바뀝니다" 확인, `requires.issuedMonth` → 재발행/다음 달 정정 선택, `requires.moneyRecords` → 발행·입금 실행 취소 재확인.
+   - 오류는 `CommandError.message`(사장님용 문장)를 그대로 보여 준다.
+   - 첫 실행 흐름: 가게 기본 단가가 없으면 고객 등록이 거부되므로(D39) 기본 단가부터 받는다.
+2. M3에서 할 것: 공휴일 JSON(`data/holidays/`) 적재와 제안, 도우미용 별칭 등은 아직 없음.
+3. 남은 업데이터 작업: "다음에 켤 때" 자동 설치, 설정 > 정보 화면. (설치 전 백업·`isBusy`는 M2에서 연결)
+4. 릴리즈 절차: `pnpm release:version <ver>` → `dev`에 push → `dev → main` PR(merge commit) → 초안 점검 → 게시. M2는 화면 변화가 거의 없어 릴리즈는 선택(업데이트 전 백업이 들어감).
 
 알려진 문제:
 
