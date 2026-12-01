@@ -75,3 +75,10 @@ button:disabled {
   opacity: 0.6;
   cursor: default;
 }
+
+.version-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-top: 24px;
+}

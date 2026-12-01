@@ -24,6 +24,23 @@ export function UpdateDialog({ state, onInstall, onLater }: Props) {
             </div>
           </>
         )}
+        {state.kind === 'checking' && (
+          <>
+            <h2>새 버전이 있는지 확인하는 중이에요</h2>
+            <p>잠시만 기다려 주세요.</p>
+          </>
+        )}
+        {state.kind === 'uptodate' && (
+          <>
+            <h2>지금 최신 버전을 쓰고 계세요</h2>
+            <p>새 버전이 나오면 자동으로 알려 드릴게요.</p>
+            <div className="actions">
+              <button className="primary" onClick={onLater}>
+                확인
+              </button>
+            </div>
+          </>
+        )}
         {state.kind === 'installing' && (
           <>
             <h2>업데이트하는 중이에요</h2>
@@ -35,7 +52,7 @@ export function UpdateDialog({ state, onInstall, onLater }: Props) {
         )}
         {state.kind === 'error' && (
           <>
-            <h2>업데이트하지 못했어요</h2>
+            <h2>{state.title}</h2>
             <p>{state.message}</p>
             <div className="actions">
               <button className="primary" onClick={onLater}>
