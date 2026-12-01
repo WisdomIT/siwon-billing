@@ -64,27 +64,6 @@ jobs:
       - uses: swatinem/rust-cache@v2
         with: { workspaces: 'apps/desktop/src-tauri -> target' }
       - run: pnpm install --frozen-lockfile
-      # TODO(임시 진단): nsis_tauri_utils 해시 불일치 원인 확인 후 제거
-      - name: Diagnose nsis_tauri_utils download
-        shell: pwsh
-        continue-on-error: true
-        run: |
-          $url = 'https://github.com/tauri-apps/nsis-tauri-utils/releases/download/nsis_tauri_utils-v0.6.1/nsis_tauri_utils.zip'
-          Write-Host "expected sha256: 83AEDE92017AC290A7F2BD606B01950CAB2C0E88093D5F2DC9D2AE83BD94DB96"
-          Invoke-WebRequest -Uri $url -OutFile iwr.zip
-          curl.exe -sSL -o curl.zip $url
-          foreach ($f in 'iwr.zip','curl.zip') {
-            $i = Get-Item $f
-            $h = (Get-FileHash $f -Algorithm SHA256).Hash
-            $head = (Get-Content $f -AsByteStream -TotalCount 16 | ForEach-Object { $_.ToString('X2') }) -join ' '
-            Write-Host "$f size=$($i.Length) sha256=$h head=$head"
-          }
-          Write-Host "--- tauri cli version"
-          pnpm --dir apps/desktop tauri --version
-          Write-Host "--- tauri tools cache"
-          Get-ChildItem -Recurse -ErrorAction SilentlyContinue "$env:LOCALAPPDATA\tauri" | Select-Object FullName, Length | Format-Table -AutoSize | Out-String -Width 300
-          Write-Host "--- proxy env"
-          Get-ChildItem env: | Where-Object { $_.Name -match 'proxy|ssl|cert' } | Format-Table -AutoSize
       # PowerShell은 JSON 따옴표를 깨뜨리므로 bash로 실행
       - working-directory: apps/desktop
         shell: bash
