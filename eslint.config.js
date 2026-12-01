@@ -23,8 +23,9 @@ export default tseslint.config(
     rules: reactHooks.configs.recommended.rules,
   },
   {
-    // 계산 엔진은 순수 함수: 현재 시각·Date 객체 사용 금지 (AGENTS.md 절대 규칙 2, 4)
-    files: ['packages/engine/src/**/*.ts'],
+    // 엔진·명령은 순수 함수: 현재 시각·Date 객체 사용 금지 (AGENTS.md 절대 규칙 2, 4)
+    // 시각이 필요하면 호출하는 쪽이 넘긴다(Clock).
+    files: ['packages/engine/src/**/*.ts', 'packages/commands/src/**/*.ts'],
     rules: {
       'no-restricted-globals': [
         'error',

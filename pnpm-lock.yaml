@@ -35,6 +35,12 @@ importers:
 
   apps/desktop:
     dependencies:
+      '@siwon/commands':
+        specifier: workspace:*
+        version: link:../../packages/commands
+      '@siwon/engine':
+        specifier: workspace:*
+        version: link:../../packages/engine
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -73,7 +79,11 @@ importers:
         specifier: ^8.4.0
         version: 8.4.0(@types/node@22.20.7)
 
-  packages/commands: {}
+  packages/commands:
+    dependencies:
+      '@siwon/engine':
+        specifier: workspace:*
+        version: link:../engine
 
   packages/engine: {}
 
