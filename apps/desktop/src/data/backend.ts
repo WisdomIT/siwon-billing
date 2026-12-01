@@ -3,6 +3,11 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import type { DbState, Mutation } from '@siwon/commands';
+import { memoryBackend } from './memoryBackend';
+
+/** Tauri 창 안인지. 브라우저 개발 모드에서만 메모리 저장소를 쓴다. */
+const inTauri = typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+const memory = !inTauri && import.meta.env.DEV ? memoryBackend : null;
 
 /** Rust `AppError`와 같은 모양. message는 사장님께 그대로 보여 줄 문장 */
 export interface BackendError {
@@ -34,17 +39,21 @@ async function call<T>(cmd: string, args?: Record<string, unknown>): Promise<T> 
 }
 
 export function loadState(): Promise<DbState> {
-  return call<DbState>('load_state');
+  return memory ? memory.loadState() : call<DbState>('load_state');
 }
 
 /** 한 트랜잭션으로 저장. 반환값 = 저장 후 다음 seq */
 export function applyMutations(expectedNextSeq: number, mutations: Mutation[]): Promise<number> {
+  if (memory)
+    return memory.applyMutations(expectedNextSeq, mutations).catch((e) => {
+      throw toBackendError(e);
+    });
   return call<number>('apply_mutations', { expectedNextSeq, mutations });
 }
 
 /** 지금 백업. 반환값 = 백업 파일 경로 */
 export function backupNow(reason: string): Promise<string> {
-  return call<string>('backup_now', { reason });
+  return memory ? memory.backupNow(reason) : call<string>('backup_now', { reason });
 }
 
 /** DB를 아예 열지 못한 상태(백업할 데이터에 접근할 수 없음) */

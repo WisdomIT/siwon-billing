@@ -8,6 +8,7 @@
 export * from './schema';
 export * from './types';
 export { CommandError, type CommandErrorCode } from './errors';
+export { formatBizNo, formatPhone } from './phone';
 export {
   applyMutations,
   invert,
@@ -20,6 +21,10 @@ export {
 export {
   SETTING_DEFAULTS,
   computeMonth,
+  customerRules,
+  storeDayExceptionsOf,
+  storeRules,
+  roundingUnitOf,
   getSetting,
   issuedMonthsOf,
   lockedThroughOf,

@@ -6,7 +6,7 @@
  */
 
 /** 발행 스냅샷에 기록되는 엔진 버전. 계산 결과가 바뀌면 올린다. */
-export const ENGINE_VERSION = '0.1.0';
+export const ENGINE_VERSION = '0.2.0';
 
 export * from './types';
 export { EngineError, type EngineErrorCode } from './errors';

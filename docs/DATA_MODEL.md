@@ -71,6 +71,18 @@ CREATE TABLE customer_price_versions (
   CHECK ((mode='fixed') = (unit_price IS NOT NULL))
 );
 
+-- 기준 가격 (0002_price_plans.sql): "가정 주3회" 등 1회(1인분) 가격. 고객이 하나를 고른다
+CREATE TABLE price_plans (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+  archived_at TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE price_plan_versions (
+  id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES price_plans(id),
+  effective_from TEXT NOT NULL, unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+  created_seq INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+-- customer_price_versions: mode IN ('inherit','plan','fixed'), plan_id (mode='plan'일 때만)
+
 CREATE TABLE holidays (
   date TEXT PRIMARY KEY,
   name TEXT NOT NULL,
@@ -84,6 +96,16 @@ CREATE TABLE store_days (
   public_note   TEXT,
   internal_memo TEXT,
   CHECK ((kind='move') = (move_to IS NOT NULL))
+);
+
+-- 가게 일정의 고객별 예외 (0003): 쉬는/옮기는 날, 기본과 다르게 받는 집만
+CREATE TABLE store_day_exceptions (
+  date TEXT NOT NULL REFERENCES store_days(date),
+  customer_id INTEGER NOT NULL REFERENCES customers(id),
+  action TEXT NOT NULL CHECK (action IN ('skip','move')),
+  move_to TEXT,
+  PRIMARY KEY (date, customer_id),
+  CHECK ((action = 'move') = (move_to IS NOT NULL))
 );
 
 CREATE TABLE day_overrides (

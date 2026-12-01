@@ -1,23 +1,41 @@
-// schema.ts(행 타입)와 Rust 마이그레이션 SQL이 어긋나지 않는지 확인한다.
-import initSql from '../../../apps/desktop/src-tauri/migrations/0001_init.sql?raw';
+// schema.ts(행 타입)와 Rust 마이그레이션 SQL(전부 순서대로 적용한 결과)이 어긋나지 않는지 확인한다.
+import m0001 from '../../../apps/desktop/src-tauri/migrations/0001_init.sql?raw';
+import m0002 from '../../../apps/desktop/src-tauri/migrations/0002_price_plans.sql?raw';
+import m0003 from '../../../apps/desktop/src-tauri/migrations/0003_store_day_exceptions.sql?raw';
 import { describe, expect, it } from 'vitest';
 import { PRIMARY_KEYS, TABLE_NAMES, type DbState } from './schema';
 import { baseSession, KIM } from './test-session';
 
-function sqlTables(sql: string): Map<string, string[]> {
+const MIGRATIONS = [m0001, m0002, m0003];
+
+function columnsOf(body: string): string[] {
+  const columns: string[] = [];
+  for (const raw of body.split('\n')) {
+    const line = raw.replace(/--.*$/, '').trim();
+    if (!line || /^(PRIMARY|UNIQUE|CHECK|FOREIGN)\b/.test(line)) continue;
+    // 한 줄에 여러 컬럼(mon, tue ...)이 있을 수 있다
+    for (const part of line.split(/,\s*(?=[a-z_]+ (?:INTEGER|TEXT))/)) {
+      const name = /^([a-z_]+)\s+(INTEGER|TEXT)/.exec(part.trim())?.[1];
+      if (name) columns.push(name);
+    }
+  }
+  return columns;
+}
+
+/** CREATE / DROP / ALTER ... RENAME 을 순서대로 적용한 최종 테이블 */
+function sqlTables(migrations: string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
-  for (const m of sql.matchAll(/CREATE TABLE (\w+) \(([\s\S]*?)\n\);/g)) {
-    const columns: string[] = [];
-    for (const raw of (m[2] ?? '').split('\n')) {
-      const line = raw.replace(/--.*$/, '').trim();
-      if (!line || /^(PRIMARY|UNIQUE|CHECK|FOREIGN)\b/.test(line)) continue;
-      // 한 줄에 여러 컬럼(mon, tue ...)이 있을 수 있다
-      for (const part of line.split(/,\s*(?=[a-z_]+ (?:INTEGER|TEXT))/)) {
-        const name = /^([a-z_]+)\s+(INTEGER|TEXT)/.exec(part.trim())?.[1];
-        if (name) columns.push(name);
+  const re =
+    /CREATE TABLE (\w+) \(([\s\S]*?)\n\);|DROP TABLE (\w+);|ALTER TABLE (\w+) RENAME TO (\w+);/g;
+  for (const sql of migrations) {
+    for (const m of sql.matchAll(re)) {
+      if (m[1]) out.set(m[1], columnsOf(m[2] ?? ''));
+      else if (m[3]) out.delete(m[3]);
+      else if (m[4] && m[5]) {
+        out.set(m[5], out.get(m[4]) ?? []);
+        out.delete(m[4]);
       }
     }
-    out.set(m[1] as string, columns);
   }
   return out;
 }
@@ -29,13 +47,20 @@ function fullState(): DbState {
     [
       { type: 'settings.update', key: 'store_phone', value: '02-000-0000' },
       { type: 'holiday.set', date: '2026-12-25', name: '성탄절' },
-      { type: 'storeDay.set', date: '2026-11-27', kind: 'closed' },
+      {
+        type: 'storeDay.set',
+        date: '2026-11-27',
+        kind: 'closed',
+        exceptions: [{ customerId: KIM, action: 'move', moveTo: '2026-11-28' }],
+      },
       { type: 'dayOverride.set', customerId: KIM, date: '2026-11-25', quantity: 2 },
+      { type: 'plan.create', name: '가정 주3회', unitPrice: 4000, effectiveFrom: '2000-01-01' },
       {
         type: 'price.addCustomerVersion',
         customerId: KIM,
         effectiveFrom: '2026-12-01',
-        mode: 'inherit',
+        mode: 'plan',
+        planId: 1,
       },
       {
         type: 'adjustment.add',
@@ -53,8 +78,8 @@ function fullState(): DbState {
   return s.state;
 }
 
-describe('schema.ts ↔ 0001_init.sql', () => {
-  const tables = sqlTables(initSql);
+describe('schema.ts ↔ 마이그레이션 SQL', () => {
+  const tables = sqlTables(MIGRATIONS);
 
   it('테이블 목록이 같다', () => {
     expect([...tables.keys()].sort()).toEqual([...TABLE_NAMES].sort());

@@ -1,28 +1,51 @@
+/* 사용자: 컴퓨터에 익숙하지 않은 사장님 → 글자·버튼 크게 (AGENTS.md §5) */
 :root {
   font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
-  font-size: 18px;
-  line-height: 1.6;
+  font-size: 17px;
+  line-height: 1.55;
   color: #1f2328;
   background: #fafaf7;
+  --line: #d9dcd6;
+  /* 기본 색: 살짝 다홍에 가까운 빨강 */
+  --brand: #d9432a;
+  --brand-dark: #b5341f;
+  --brand-tint: #fdebe6;
+  --brand-soft: #fff6f3;
+  --yellow: #fff1b8;
+  --blue: #2f6fd6;
+  --red: #c62828;
+  --gray: #eceee9;
+}
+
+* {
+  box-sizing: border-box;
 }
 
 body {
   margin: 0;
 }
 
-main {
-  max-width: 720px;
-  margin: 0 auto;
-  padding: 48px 24px;
+h1 {
+  font-size: 1.8rem;
+  margin: 0 0 8px;
 }
 
-h1 {
-  font-size: 2rem;
-  margin: 0 0 8px;
+h2 {
+  font-size: 1.5rem;
+  margin: 0 0 16px;
+}
+
+h3 {
+  font-size: 1.15rem;
+  margin: 28px 0 10px;
 }
 
 .muted {
   color: #59636e;
+}
+
+.small {
+  font-size: 0.85rem;
 }
 
 .error {
@@ -33,24 +56,521 @@ h1 {
   padding: 12px 16px;
 }
 
+.warn {
+  color: #8a4b00;
+  background: #fff4e0;
+  border-radius: 8px;
+  padding: 8px 12px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.warn .icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+h3 .icon,
+.warn-line .icon {
+  vertical-align: -3px;
+}
+
+button {
+  font: inherit;
+  font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 10px 18px;
+  border-radius: 10px;
+  border: 1px solid #c8ccd0;
+  background: #fff;
+  cursor: pointer;
+  color: inherit;
+}
+
+button:hover:not(:disabled) {
+  background: #f2f4f1;
+}
+
+button.primary {
+  background: var(--brand);
+  border-color: var(--brand);
+  color: #fff;
+}
+
+button.primary:hover:not(:disabled) {
+  background: var(--brand-dark);
+}
+
+button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+button.link {
+  display: inline;
+  border: 0;
+  background: none;
+  padding: 4px 6px;
+  text-align: left;
+  color: inherit;
+  font-weight: 600;
+}
+
+button.link:hover {
+  text-decoration: underline;
+  background: none;
+}
+
+button.link.selected {
+  color: var(--brand);
+}
+
+button.block {
+  width: 100%;
+}
+
+button.small-btn {
+  font-size: 0.85rem;
+  padding: 4px 10px;
+}
+
+:focus-visible {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+
+input,
+select,
+textarea {
+  font: inherit;
+  font-size: 1rem;
+  padding: 9px 12px;
+  border: 1px solid #c8ccd0;
+  border-radius: 8px;
+  background: #fff;
+}
+
+/* ── 레이아웃 ── */
+.center {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--line);
+  background: #fff;
+  flex-wrap: wrap;
+}
+
+.month-nav {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.month-title {
+  font-size: 1.35rem;
+  min-width: 9.5em;
+  text-align: center;
+}
+
+.tabs {
+  display: flex;
+  gap: 6px;
+}
+
+.tab.on {
+  background: var(--brand-tint);
+  border-color: var(--brand);
+  font-weight: 700;
+}
+
+.undo-group {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.body {
+  flex: 1;
+  display: flex;
+  min-height: 0;
+}
+
+.sidebar {
+  width: 280px;
+  flex-shrink: 0;
+  border-right: 1px solid var(--line);
+  padding: 4px 16px 24px;
+  overflow-y: auto;
+  background: #fbfbf9;
+}
+
+.sidebar h3 {
+  margin-top: 20px;
+}
+
+.main {
+  flex: 1;
+  overflow: auto;
+  padding: 20px 24px 40px;
+}
+
+.page {
+  max-width: 920px;
+}
+
+.page-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.page-head h2 {
+  margin: 0;
+}
+
+.empty {
+  padding: 60px 0;
+  text-align: center;
+  font-size: 1.1rem;
+}
+
+/* ── 할 일·고객 목록 ── */
+.todo {
+  margin: 0 0 12px;
+  padding: 10px 12px;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.todo p {
+  margin: 0 0 8px;
+}
+
+.todo-actions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.todo-actions button {
+  padding: 6px 10px;
+  font-size: 0.9rem;
+}
+
+.warn-line {
+  color: #8a1c1c;
+  font-size: 0.92rem;
+}
+
+.customer-list,
+.recent {
+  list-style: none;
+  padding: 0;
+  margin: 8px 0;
+}
+
+.customer-list li {
+  border-bottom: 1px solid #efefea;
+}
+
+.customer-list.archived {
+  opacity: 0.7;
+}
+
+.recent li {
+  display: flex;
+  flex-direction: column;
+  padding: 6px 0;
+  border-bottom: 1px solid #efefea;
+  font-size: 0.92rem;
+}
+
+/* ── 월 표 ── */
+.table-wrap {
+  overflow-x: auto;
+}
+
+.month-table {
+  border-collapse: separate;
+  border-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.month-table th,
+.month-table td {
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  padding: 0;
+  text-align: center;
+}
+
+.month-table thead th {
+  position: sticky;
+  top: 0;
+  background: #fff;
+  z-index: 2;
+  border-top: 1px solid var(--line);
+}
+
+.month-table .name-col {
+  position: sticky;
+  left: 0;
+  background: #fff;
+  z-index: 1;
+  min-width: 130px;
+  max-width: 180px;
+  text-align: left;
+  padding: 4px 8px;
+  border-left: 1px solid var(--line);
+}
+
+.month-table thead .name-col {
+  z-index: 3;
+}
+
+.month-table .name-col .link {
+  display: inline-block;
+  vertical-align: middle;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 120px;
+}
+
+.month-table .name-col .kind {
+  font-size: 0.75rem;
+  color: #59636e;
+  margin-left: 2px;
+}
+
+.day-head button {
+  border: 0;
+  border-radius: 0;
+  background: none;
+  width: 40px;
+  padding: 4px 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  line-height: 1.2;
+}
+
+.day-num {
+  font-weight: 700;
+}
+
+.day-wd {
+  font-size: 0.8rem;
+  color: #59636e;
+}
+
+.day-head.weekend .day-wd,
+.day-head.holiday .day-num,
+.day-head.holiday .day-wd {
+  color: var(--red);
+}
+
+.month-table thead th.day-head.today {
+  background: var(--brand-tint);
+}
+
+.day-mark {
+  font-size: 0.72rem;
+  background: #59636e;
+  color: #fff;
+  border-radius: 4px;
+  padding: 0 4px;
+  margin-top: 2px;
+}
+
+.day-mark.hol {
+  background: var(--red);
+}
+
+.cell {
+  position: relative;
+}
+
+.month-table tbody td,
+.month-table tbody th {
+  height: 48px;
+}
+
+.cell button {
+  width: 40px;
+  height: 100%;
+  min-height: 44px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  padding: 0;
+  font-size: 1.05rem;
+  font-weight: 700;
+  position: relative;
+}
+
+.cell button:hover:not(:disabled) {
+  background: rgb(0 0 0 / 0.06);
+}
+
+.cell.today {
+  background: var(--brand-soft);
+}
+
+.cell.overridden {
+  background: var(--yellow);
+}
+
+.cell.closed {
+  background: repeating-linear-gradient(45deg, var(--gray), var(--gray) 5px, #fff 5px, #fff 10px);
+}
+
+.cell.moved button {
+  box-shadow: inset 0 0 0 3px var(--blue);
+}
+
+.cell.moved-out button {
+  color: #9aa0a6;
+}
+
+.cell .dot {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--red);
+}
+
+.cell-input {
+  width: 40px;
+  height: 44px;
+  border: 2px solid var(--blue);
+  border-radius: 0;
+  text-align: center;
+  padding: 0;
+  font-weight: 700;
+}
+
+.month-table .total-col {
+  min-width: 112px;
+  padding: 4px 10px;
+  text-align: right;
+  white-space: nowrap;
+  /* 표가 넓어도 합계는 항상 보이게 오른쪽에 고정 */
+  position: sticky;
+  right: 0;
+  background: #fff;
+  z-index: 1;
+  border-left: 1px solid var(--line);
+}
+
+.month-table thead .total-col {
+  z-index: 3;
+}
+
+.month-table td.total-col span,
+.month-table td.total-col strong {
+  display: block;
+}
+
+.month-table tfoot th,
+.month-table tfoot td {
+  background: #f6f7f4;
+  padding: 10px;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 18px;
+  list-style: none;
+  padding: 0;
+  margin: 14px 0 0;
+  font-size: 0.9rem;
+  align-items: center;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sw {
+  display: inline-block;
+  width: 20px;
+  height: 20px;
+  border: 1px solid var(--line);
+}
+
+.sw.overridden {
+  background: var(--yellow);
+}
+
+.sw.closed {
+  background: repeating-linear-gradient(45deg, var(--gray), var(--gray) 3px, #fff 3px, #fff 6px);
+}
+
+.sw.moved {
+  box-shadow: inset 0 0 0 3px var(--blue);
+}
+
+.sw.warn-dot {
+  border-radius: 50%;
+  width: 12px;
+  height: 12px;
+  border: 0;
+  background: var(--red);
+}
+
+/* ── 창(대화상자) ── */
 .dialog-backdrop {
   position: fixed;
   inset: 0;
   background: rgb(0 0 0 / 0.35);
   display: grid;
   place-items: center;
+  z-index: 50;
 }
 
 .dialog {
   background: #fff;
-  border-radius: 12px;
-  padding: 28px;
-  width: min(480px, 90vw);
+  border-radius: 14px;
+  padding: 26px 28px;
+  width: min(520px, 94vw);
+  max-height: 92vh;
+  overflow-y: auto;
   box-shadow: 0 10px 40px rgb(0 0 0 / 0.2);
+}
+
+.dialog.wide {
+  width: min(720px, 94vw);
 }
 
 .dialog h2 {
   margin-top: 0;
+  font-size: 1.3rem;
 }
 
 .dialog .notes {
@@ -60,33 +580,572 @@ h1 {
 .actions {
   display: flex;
   gap: 12px;
+  margin-top: 22px;
+  flex-wrap: wrap;
+}
+
+.impact-list {
+  padding-left: 1.2em;
+  margin: 6px 0;
+}
+
+.impact-list li {
+  margin: 4px 0;
+}
+
+/* ── 입력 양식 ── */
+.form-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 14px 18px;
+}
+
+.form-grid label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.form-grid label small {
+  font-weight: 400;
+  color: #59636e;
+}
+
+.form-grid label.choice {
+  flex-direction: row;
+  font-weight: 400;
+}
+
+.form-grid .span2 {
+  grid-column: 1 / -1;
+}
+
+.form-grid label.check {
+  flex-direction: row;
+  align-items: center;
+  gap: 10px;
+  font-weight: 400;
+}
+
+.form-grid input[type='checkbox'] {
+  width: 22px;
+  height: 22px;
+}
+
+fieldset.choices {
+  border: 0;
+  padding: 0;
+  margin: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+fieldset.choices legend {
+  font-weight: 700;
+  margin-bottom: 6px;
+  padding: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  flex-wrap: wrap;
+}
+
+.choice input[type='radio'] {
+  width: 20px;
+  height: 20px;
+}
+
+.step {
+  margin: 16px 0;
+}
+
+.weekday-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 8px 0;
+}
+
+.weekday {
+  width: 56px;
+  height: 56px;
+  font-size: 1.15rem;
+  font-weight: 700;
+  padding: 0;
+}
+
+.weekday.on {
+  background: var(--brand);
+  color: #fff;
+  border-color: var(--brand);
+}
+
+.weekday.on:hover:not(:disabled) {
+  background: var(--brand-dark);
+}
+
+.weekday-num {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  font-weight: 700;
+}
+
+.weekday-num input {
+  width: 64px;
+  text-align: center;
+}
+
+.preview-box {
+  margin-top: 18px;
+  padding: 14px 16px;
+  background: var(--brand-soft);
+  border: 1px solid #f3cfc6;
+  border-radius: 10px;
+}
+
+.preview-box p {
+  margin: 6px 0 0;
+}
+
+.week-preview {
+  border-collapse: collapse;
+  margin: 10px 0;
+}
+
+.week-preview th,
+.week-preview td {
+  border: 1px solid var(--line);
+  padding: 6px 10px;
+  text-align: center;
+  min-width: 64px;
+}
+
+.week-preview th.start {
+  background: var(--brand-tint);
+}
+
+.week-preview td.changed {
+  background: var(--yellow);
+  font-weight: 700;
+}
+
+.inline {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  flex-wrap: wrap;
+  margin: 10px 0;
+}
+
+/* ── 고객 상세 ── */
+.cards {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 18px;
+}
+
+.card {
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  padding: 16px 18px;
+}
+
+.card h3 {
+  margin-top: 0;
+}
+
+.card .big {
+  font-size: 1.3rem;
+  font-weight: 700;
+  margin: 4px 0;
+}
+
+.timeline {
+  list-style: none;
+  padding: 0;
+  margin: 6px 0 12px;
+}
+
+.timeline li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px;
+  padding: 6px 0;
+  border-bottom: 1px solid #efefea;
+}
+
+.timeline li.future {
+  color: #2f5fa8;
+}
+
+.badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  background: var(--brand-tint);
+  color: var(--brand);
+  border-radius: 6px;
+  padding: 1px 6px;
+  margin-left: 6px;
+  font-weight: 700;
+}
+
+.badge.future {
+  background: #e3ecfb;
+  color: #2f5fa8;
+}
+
+/* ── 알림 ── */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 12px 10px 18px;
+  border-radius: 12px;
+  background: #1f2328;
+  color: #fff;
+  box-shadow: 0 6px 24px rgb(0 0 0 / 0.25);
+  z-index: 60;
+  max-width: 90vw;
+}
+
+.toast.error {
+  background: #8a1c1c;
+}
+
+.toast button {
+  background: transparent;
+  color: #fff;
+  border-color: rgb(255 255 255 / 0.5);
+  padding: 6px 12px;
+}
+
+.toast button:hover:not(:disabled) {
+  background: rgb(255 255 255 / 0.12);
+}
+
+.toast .toast-close {
+  border: 0;
+}
+
+.setup {
   margin-top: 24px;
 }
 
-button {
-  font: inherit;
-  font-size: 1rem;
-  padding: 14px 22px;
-  border-radius: 10px;
+/* ── 아이콘 버튼·도구 줄 ── */
+button.icon-btn {
+  padding: 8px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.push-right {
+  margin-left: auto;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   border: 1px solid #c8ccd0;
+  border-radius: 10px;
+  padding: 0 12px;
   background: #fff;
+  min-width: 280px;
+}
+
+.search input {
+  border: 0;
+  padding: 10px 0;
+  flex: 1;
+  outline: none;
+}
+
+.search:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid #c8ccd0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.segmented button {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid #c8ccd0;
+  padding: 9px 14px;
+}
+
+.segmented button:last-child {
+  border-right: 0;
+}
+
+.segmented button.on {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+
+.segmented button.on:hover:not(:disabled) {
+  background: var(--brand-dark);
+}
+
+.page.wide {
+  max-width: none;
+}
+
+.page-head .primary {
+  margin-left: auto;
+}
+
+/* ── 목록 표 (고객 관리·기준 가격) ── */
+.list-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.list-table th,
+.list-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.list-table thead th {
+  background: #f6f7f4;
+  font-size: 0.92rem;
+  position: sticky;
+  top: 0;
+}
+
+.list-table .num {
+  text-align: right;
+}
+
+.list-table .nowrap {
+  white-space: nowrap;
+}
+
+.list-table .ellipsis {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-table tr.clickable {
   cursor: pointer;
 }
 
-button.primary {
-  background: #1f6f43;
-  border-color: #1f6f43;
+.list-table tr.clickable:hover td {
+  background: var(--brand-soft);
+}
+
+.list-table.plans {
+  max-width: 760px;
+  margin-bottom: 8px;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.row-actions button {
+  padding: 6px 12px;
+  font-size: 0.92rem;
+}
+
+.empty-row {
+  text-align: center;
+  padding: 28px 0;
+}
+
+/* ── 월 표 범례: 가로 스크롤 영역 밖 ── */
+.month-view .legend {
+  margin-top: 14px;
+}
+
+/* ── 첫 실행 기준 가격 줄 ── */
+.plan-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  align-items: flex-start;
+}
+
+.plan-row {
+  display: grid;
+  grid-template-columns: 1fr 160px 44px;
+  gap: 8px;
+  width: 100%;
+}
+
+/* ── 마법사: 기준 가격도 바꿀까요? ── */
+.ask-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 2px solid var(--brand);
+  border-radius: 12px;
+  background: var(--brand-soft);
+}
+
+.ask-box p {
+  margin: 0 0 6px;
+}
+
+.ask-box fieldset.choices {
+  margin: 8px 0;
+}
+
+/* ── 날짜 고르기 (react-day-picker) ── */
+.date-field {
+  gap: 8px;
+  padding: 9px 14px;
+  font-weight: 600;
+}
+
+.date-pop {
+  position: fixed;
+  z-index: 70;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.2);
+  padding: 8px 12px;
+}
+
+.date-pop .rdp-root {
+  --rdp-accent-color: var(--brand);
+  --rdp-accent-background-color: var(--brand-tint);
+  --rdp-day-height: 44px;
+  --rdp-day-width: 44px;
+  font-size: 1rem;
+}
+
+.date-pop .rdp-day_button {
+  padding: 0;
+}
+
+/* 달력 안 버튼은 앱 공통 버튼 모양을 쓰지 않는다 */
+.date-pop button {
+  border: 0;
+  background: none;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.date-pop button:hover:not(:disabled) {
+  background: var(--brand-tint);
+}
+
+.date-pop .rdp-selected .rdp-day_button,
+.date-pop .rdp-selected .rdp-day_button:hover {
+  background: var(--brand);
   color: #fff;
 }
 
-button:disabled {
-  opacity: 0.6;
-  cursor: default;
+/* ── 가게 일정: 집마다 다르게 ── */
+.sd-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  max-height: 340px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
 }
 
-.version-row {
+.sd-row {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 16px;
-  margin-top: 24px;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #efefea;
+}
+
+.sd-row:last-child {
+  border-bottom: 0;
+}
+
+.sd-row.changed {
+  background: var(--yellow);
+}
+
+.sd-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+}
+
+.sd-choices button {
+  padding: 7px 10px;
+  font-size: 0.92rem;
+}
+
+.sd-row .date-field {
+  padding: 7px 10px;
+  font-size: 0.92rem;
+}
+
+.warn-text {
+  color: #8a4b00;
+  flex-basis: 100%;
+}
+
+.impact-list.scroll {
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.step .search {
+  margin-top: 6px;
+  max-width: 320px;
+}
+
+.segmented.big button {
+  padding: 12px 22px;
+  font-size: 1.05rem;
+}
+
+.all-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  background: var(--brand-soft);
+  border: 1px solid #f3cfc6;
+  border-radius: 10px;
 }

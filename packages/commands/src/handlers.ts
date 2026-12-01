@@ -12,8 +12,18 @@ import {
 } from '@siwon/engine';
 import { computeMonth, getSetting, invoiceRecords, paymentRecords } from './bridge';
 import { CommandError } from './errors';
+import { formatBizNo, formatPhone } from './phone';
 import { findRow, nextId, put, remove, type Mutation } from './mutation';
-import type { CustomerRow, DbState, InvoiceRow, PatternVersionRow, ReceiptStyle } from './schema';
+import type {
+  CustomerPriceVersionRow,
+  CustomerRow,
+  DbState,
+  InvoiceRow,
+  PatternVersionRow,
+  PricePlanRow,
+  ReceiptStyle,
+  StoreDayExceptionRow,
+} from './schema';
 import type { Clock, Command, CustomerFields, Quantities, SettingKey } from './types';
 import { getCustomer, int, oneOf, optionalText, pickId, requiredText, ym, ymd } from './validate';
 
@@ -53,9 +63,10 @@ function customerFields(c: Partial<CustomerFields>, base: CustomerFields): Custo
   return {
     name: c.name === undefined ? base.name : requiredText(c.name, '고객 이름', 100),
     unitLabel: c.unitLabel === undefined ? base.unitLabel : requiredText(c.unitLabel, '단위', 10),
-    phone: c.phone === undefined ? base.phone : optionalText(c.phone, '전화번호', 50),
+    phone: c.phone === undefined ? base.phone : phoneOrNull(optionalText(c.phone, '전화번호', 50)),
     address: c.address === undefined ? base.address : optionalText(c.address, '주소', 300),
-    bizNo: c.bizNo === undefined ? base.bizNo : optionalText(c.bizNo, '사업자번호', 30),
+    bizNo:
+      c.bizNo === undefined ? base.bizNo : bizNoOrNull(optionalText(c.bizNo, '사업자번호', 30)),
     contactName:
       c.contactName === undefined ? base.contactName : optionalText(c.contactName, '담당자', 50),
     receiptStyle:
@@ -103,6 +114,45 @@ function fieldsOf(c: CustomerRow): CustomerFields {
     memo: c.memo,
     sortOrder: c.sort_order,
   };
+}
+
+const phoneOrNull = (v: string | null) => (v === null ? null : formatPhone(v) || null);
+const bizNoOrNull = (v: string | null) => (v === null ? null : formatBizNo(v) || null);
+
+/** 고객 단가 행의 mode·단가·기준 가격 (기준 가격은 있어야 하고 보관되지 않아야 한다) */
+function customerPriceFields(
+  state: DbState,
+  input: { mode: unknown; unitPrice?: unknown; planId?: unknown },
+): Pick<CustomerPriceVersionRow, 'mode' | 'unit_price' | 'plan_id'> {
+  const mode = oneOf(input.mode, ['inherit', 'plan', 'fixed'] as const, '단가 방식');
+  if (mode === 'fixed') return { mode, unit_price: price(input.unitPrice), plan_id: null };
+  if (mode === 'plan') {
+    const plan = state.price_plans.find((p) => p.id === input.planId);
+    if (!plan)
+      throw new CommandError('NOT_FOUND', '기준 가격을 골라 주세요.', String(input.planId));
+    if (plan.archived_at) {
+      throw new CommandError(
+        'ARCHIVED',
+        `'${plan.name}'은(는) 더 쓰지 않는 기준 가격이에요. 다른 기준 가격을 골라 주세요.`,
+      );
+    }
+    return { mode, unit_price: null, plan_id: plan.id };
+  }
+  return { mode, unit_price: null, plan_id: null };
+}
+
+function getPlan(state: DbState, id: unknown): PricePlanRow {
+  const p = state.price_plans.find((r) => r.id === id);
+  if (!p) throw new CommandError('NOT_FOUND', '기준 가격을 찾지 못했어요.', String(id));
+  return p;
+}
+
+function planName(state: DbState, name: unknown, exceptId?: number): string {
+  const n = requiredText(name, '기준 가격 이름', 30);
+  if (state.price_plans.some((p) => p.id !== exceptId && !p.archived_at && p.name === n)) {
+    throw new CommandError('CONFLICT', `'${n}' 기준 가격이 이미 있어요. 다른 이름을 써 주세요.`);
+  }
+  return n;
 }
 
 function price(value: unknown): number {
@@ -203,7 +253,7 @@ function settingValue(key: SettingKey, value: unknown): string {
     case 'store_name':
       return requiredText(v, '가게 이름', 50);
     case 'store_phone':
-      return optionalText(v, '가게 전화번호', 50) ?? '';
+      return formatPhone(optionalText(v, '가게 전화번호', 50) ?? '');
     case 'same_day_cutoff':
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) {
         throw new CommandError('INVALID_INPUT', '마감 시각은 09:00처럼 적어 주세요.', v);
@@ -215,6 +265,11 @@ function settingValue(key: SettingKey, value: unknown): string {
       return oneOf(v, ['0', '1'], '지난 날짜 보호');
     case 'backup_dir':
       return optionalText(v, '백업 폴더', 1000) ?? '';
+    case 'dismissed_holidays': {
+      // "공휴일인데 쉬나요?"에 '배달함'으로 답한 날짜들 (쉼표로 구분, 정렬·중복 제거)
+      const list = v ? v.split(',').map((d) => ymd(d.trim(), '공휴일')) : [];
+      return [...new Set(list)].sort().join(',');
+    }
   }
 }
 
@@ -267,9 +322,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             id: priceVersionId,
             customer_id: id,
             effective_from: effectiveFrom,
-            mode: oneOf(cmd.initialPrice.mode, ['inherit', 'fixed'] as const, '단가 방식'),
-            unit_price:
-              cmd.initialPrice.mode === 'fixed' ? price(cmd.initialPrice.unitPrice) : null,
+            ...customerPriceFields(state, cmd.initialPrice),
             created_seq: ctx.seq,
             created_at: now,
           }),
@@ -387,7 +440,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
 
     case 'price.addCustomerVersion': {
       const c = getCustomer(state, cmd.customerId);
-      const mode = oneOf(cmd.mode, ['inherit', 'fixed'] as const, '단가 방식');
+      const fields = customerPriceFields(state, cmd);
       const id = pickId(
         cmd.id,
         state.customer_price_versions,
@@ -400,8 +453,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             id,
             customer_id: c.id,
             effective_from: ymd(cmd.effectiveFrom, '바뀌는'),
-            mode,
-            unit_price: cmd.mode === 'fixed' ? price(cmd.unitPrice) : null,
+            ...fields,
             created_seq: ctx.seq,
             created_at: now,
           }),
@@ -409,60 +461,189 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
       };
     }
 
-    case 'storeDay.set': {
-      const date = ymd(cmd.date, '가게 일정');
-      const kind = oneOf(cmd.kind, ['closed', 'move'] as const, '가게 일정 종류');
-      const others = state.store_days.filter((r) => r.date !== date);
-      if (others.some((r) => r.move_to === date)) {
-        throw new CommandError(
-          'CONFLICT',
-          `${date}은(는) 다른 날 배달을 옮겨 오기로 한 날이에요. 그 일정을 먼저 바꿔 주세요.`,
-        );
-      }
-      let moveTo: string | null = null;
-      if (kind === 'move') {
-        moveTo = ymd(cmd.moveTo, '옮길');
-        const gap = Math.abs(dates.toDayNumber(moveTo) - dates.toDayNumber(date));
-        if (gap === 0) {
-          throw new CommandError(
-            'INVALID_INPUT',
-            '옮길 날짜가 원래 날짜와 같아요. 다른 날을 골라 주세요.',
-          );
-        }
-        if (gap > MAX_MOVE_DAYS) {
-          throw new CommandError(
-            'INVALID_INPUT',
-            `배달은 원래 날짜 앞뒤 ${MAX_MOVE_DAYS}일 안으로만 옮길 수 있어요. 더 멀면 그날은 쉬고, 옮길 날에 '이날만 바꾸기'로 넣어 주세요.`,
-            `${date} → ${moveTo}`,
-          );
-        }
-        if (others.some((r) => r.date === moveTo)) {
-          throw new CommandError(
-            'CONFLICT',
-            `${moveTo}에는 이미 가게 일정(쉬는 날 또는 옮기기)이 있어요. 다른 날을 고르거나 그 일정을 먼저 바꿔 주세요.`,
-          );
-        }
-      } else if (cmd.moveTo !== undefined) {
-        throw new CommandError('INVALID_INPUT', '쉬는 날에는 옮길 날짜를 넣지 않아요.');
-      }
+    case 'plan.create': {
+      const id = pickId(cmd.id, state.price_plans, nextId(state, 'price_plans'));
+      const versionId = pickId(
+        cmd.versionId,
+        state.price_plan_versions,
+        nextId(state, 'price_plan_versions'),
+      );
+      const sortOrder =
+        cmd.sortOrder === undefined
+          ? state.price_plans.reduce((m, p) => Math.max(m, p.sort_order), 0) + 1
+          : int(cmd.sortOrder, '순서');
       return {
-        resolved: cmd,
+        resolved: { ...cmd, id, versionId },
         mutations: [
-          put(state, 'store_days', {
-            date,
-            kind,
-            move_to: moveTo,
-            public_note: optionalText(cmd.publicNote, '영수증 문구', 100),
-            internal_memo: optionalText(cmd.internalMemo, '메모'),
+          put(state, 'price_plans', {
+            id,
+            name: planName(state, cmd.name),
+            sort_order: sortOrder,
+            archived_at: null,
+            created_at: now,
+          }),
+          put(state, 'price_plan_versions', {
+            id: versionId,
+            plan_id: id,
+            effective_from: ymd(cmd.effectiveFrom, '가격이 시작되는'),
+            unit_price: price(cmd.unitPrice),
+            created_seq: ctx.seq,
+            created_at: now,
           }),
         ],
       };
     }
 
+    case 'plan.update': {
+      const p = getPlan(state, cmd.id);
+      const ch = cmd.changes ?? {};
+      return {
+        resolved: cmd,
+        mutations: [
+          put(state, 'price_plans', {
+            ...p,
+            name: ch.name === undefined ? p.name : planName(state, ch.name, p.id),
+            sort_order: ch.sortOrder === undefined ? p.sort_order : int(ch.sortOrder, '순서'),
+          }),
+        ],
+      };
+    }
+
+    case 'plan.addVersion': {
+      const p = getPlan(state, cmd.planId);
+      const id = pickId(cmd.id, state.price_plan_versions, nextId(state, 'price_plan_versions'));
+      return {
+        resolved: { ...cmd, id },
+        mutations: [
+          put(state, 'price_plan_versions', {
+            id,
+            plan_id: p.id,
+            effective_from: ymd(cmd.effectiveFrom, '바뀌는'),
+            unit_price: price(cmd.unitPrice),
+            created_seq: ctx.seq,
+            created_at: now,
+          }),
+        ],
+      };
+    }
+
+    case 'plan.archive':
+    case 'plan.restore': {
+      const p = getPlan(state, cmd.id);
+      const archive = cmd.type === 'plan.archive';
+      if (archive === (p.archived_at !== null)) {
+        throw new CommandError(
+          'CONFLICT',
+          archive
+            ? `'${p.name}'은(는) 이미 쓰지 않는 기준 가격이에요.`
+            : `'${p.name}'은(는) 이미 쓰고 있어요.`,
+        );
+      }
+      if (!archive) planName(state, p.name, p.id); // 같은 이름이 새로 생겼으면 되살리지 않는다
+      return {
+        resolved: cmd,
+        mutations: [put(state, 'price_plans', { ...p, archived_at: archive ? now : null })],
+      };
+    }
+
+    case 'storeDay.set': {
+      const date = ymd(cmd.date, '가게 일정');
+      const kind = oneOf(cmd.kind, ['closed', 'move'] as const, '가게 일정 종류');
+      const others = state.store_days.filter((r) => r.date !== date);
+      const otherExceptions = state.store_day_exceptions.filter((e) => e.date !== date);
+      if (
+        others.some((r) => r.move_to === date) ||
+        otherExceptions.some((e) => e.move_to === date)
+      ) {
+        throw new CommandError(
+          'CONFLICT',
+          `${date}은(는) 다른 날 배달을 옮겨 오기로 한 날이에요. 그 일정을 먼저 바꿔 주세요.`,
+        );
+      }
+      // 옮길 날짜 검사: 원래 날짜와 다르고, 앞뒤 14일 안, 다른 가게 일정이 없는 날
+      const checkTarget = (target: unknown, who: string): string => {
+        const to = ymd(target, '옮길');
+        const gap = Math.abs(dates.toDayNumber(to) - dates.toDayNumber(date));
+        if (gap === 0) {
+          throw new CommandError(
+            'INVALID_INPUT',
+            `${who}옮길 날짜가 원래 날짜와 같아요. 다른 날을 골라 주세요.`,
+          );
+        }
+        if (gap > MAX_MOVE_DAYS) {
+          throw new CommandError(
+            'INVALID_INPUT',
+            `${who}배달은 원래 날짜 앞뒤 ${MAX_MOVE_DAYS}일 안으로만 옮길 수 있어요. 더 멀면 그날은 안 받고, 옮길 날에 '이날만 바꾸기'로 넣어 주세요.`,
+            `${date} → ${to}`,
+          );
+        }
+        if (others.some((r) => r.date === to)) {
+          throw new CommandError(
+            'CONFLICT',
+            `${who}${to}에는 이미 가게 일정(쉬는 날 또는 옮기기)이 있어요. 다른 날을 고르거나 그 일정을 먼저 바꿔 주세요.`,
+          );
+        }
+        return to;
+      };
+      let moveTo: string | null = null;
+      if (kind === 'move') {
+        moveTo = checkTarget(cmd.moveTo, '');
+      } else if (cmd.moveTo !== undefined) {
+        throw new CommandError('INVALID_INPUT', '쉬는 날에는 옮길 날짜를 넣지 않아요.');
+      }
+
+      // 집마다 다르게: 기본과 다른 집만 남긴다(기본과 같으면 저장하지 않음)
+      const seen = new Set<number>();
+      const exceptions: StoreDayExceptionRow[] = [];
+      for (const e of cmd.exceptions ?? []) {
+        const c = getCustomer(state, e.customerId, { allowArchived: true });
+        if (seen.has(c.id)) {
+          throw new CommandError('INVALID_INPUT', `${c.name}이(가) 두 번 들어 있어요.`);
+        }
+        seen.add(c.id);
+        const action = oneOf(e.action, ['skip', 'move'] as const, '받는 방법');
+        if (action === 'skip') {
+          if (kind !== 'closed')
+            exceptions.push({ date, customer_id: c.id, action, move_to: null });
+        } else {
+          const to = checkTarget(e.moveTo, `${c.name}: `);
+          if (!(kind === 'move' && to === moveTo)) {
+            exceptions.push({ date, customer_id: c.id, action, move_to: to });
+          }
+        }
+      }
+      const keep = new Set(exceptions.map((e) => e.customer_id));
+      const removed = state.store_day_exceptions
+        .filter((e) => e.date === date && !keep.has(e.customer_id))
+        .map((e) => remove(state, 'store_day_exceptions', { date, customer_id: e.customer_id }))
+        .filter((m): m is Mutation => m !== null);
+      const sdMutation = put(state, 'store_days', {
+        date,
+        kind,
+        move_to: moveTo,
+        public_note: optionalText(cmd.publicNote, '영수증 문구', 100),
+        internal_memo: optionalText(cmd.internalMemo, '메모'),
+      });
+      return {
+        resolved: cmd,
+        mutations: [
+          ...removed,
+          sdMutation,
+          ...exceptions.map((e) => put(state, 'store_day_exceptions', e)),
+        ],
+      };
+    }
+
     case 'storeDay.clear': {
-      const m = remove(state, 'store_days', { date: ymd(cmd.date, '가게 일정') });
+      const date = ymd(cmd.date, '가게 일정');
+      // 집마다 다른 예외를 먼저 지운다 (store_days를 참조하므로)
+      const exc = state.store_day_exceptions
+        .filter((e) => e.date === date)
+        .map((e) => remove(state, 'store_day_exceptions', { date, customer_id: e.customer_id }))
+        .filter((m): m is Mutation => m !== null);
+      const m = remove(state, 'store_days', { date });
       if (!m) throw new CommandError('NOT_FOUND', '지울 가게 일정이 없어요.');
-      return { resolved: cmd, mutations: [m] };
+      return { resolved: cmd, mutations: [...exc, m] };
     }
 
     case 'dayOverride.set': {
@@ -699,6 +880,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
           'rounding_unit',
           'auto_lock',
           'backup_dir',
+          'dismissed_holidays',
         ] as const,
         '설정 항목',
       );

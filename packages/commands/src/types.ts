@@ -7,7 +7,8 @@ import type { CustomerType, Origin, ReceiptStyle } from './schema';
 
 export type Quantities = Partial<Record<Weekday, number>>;
 
-export type CustomerPriceInput = { mode: 'inherit' } | { mode: 'fixed'; unitPrice: number };
+export type CustomerPriceInput =
+  { mode: 'inherit' } | { mode: 'plan'; planId: number } | { mode: 'fixed'; unitPrice: number };
 
 export interface CustomerFields {
   name: string;
@@ -57,12 +58,28 @@ export type Command =
       id?: number;
     } & CustomerPriceInput)
   | {
+      type: 'plan.create';
+      name: string;
+      unitPrice: number;
+      /** 첫 가격이 적용되는 날 (처음 설정은 '2000-01-01') */
+      effectiveFrom: YMD;
+      sortOrder?: number;
+      id?: number;
+      versionId?: number;
+    }
+  | { type: 'plan.update'; id: number; changes: { name?: string; sortOrder?: number } }
+  | { type: 'plan.addVersion'; planId: number; effectiveFrom: YMD; unitPrice: number; id?: number }
+  | { type: 'plan.archive'; id: number }
+  | { type: 'plan.restore'; id: number }
+  | {
       type: 'storeDay.set';
       date: YMD;
       kind: 'closed' | 'move';
       moveTo?: YMD;
       publicNote?: string;
       internalMemo?: string;
+      /** 집마다 다르게: 기본과 다른 집만. 이 날짜의 예외를 통째로 바꾼다 */
+      exceptions?: StoreDayExceptionInput[];
     }
   | { type: 'storeDay.clear'; date: YMD }
   | {
@@ -122,8 +139,21 @@ export type Command =
 
 export type CommandType = Command['type'];
 
+/** 가게 일정의 고객별 예외 입력: 이 집은 안 받음 / 이 집은 moveTo에 */
+export interface StoreDayExceptionInput {
+  customerId: number;
+  action: 'skip' | 'move';
+  moveTo?: YMD;
+}
+
 export type SettingKey =
-  'store_name' | 'store_phone' | 'same_day_cutoff' | 'rounding_unit' | 'auto_lock' | 'backup_dir';
+  | 'store_name'
+  | 'store_phone'
+  | 'same_day_cutoff'
+  | 'rounding_unit'
+  | 'auto_lock'
+  | 'backup_dir'
+  | 'dismissed_holidays';
 
 /** 한 번의 '적용'. 실행 취소 단위 */
 export interface Batch {

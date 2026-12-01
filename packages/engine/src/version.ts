@@ -20,10 +20,18 @@ export function resolveVersion<T extends Versioned>(versions: readonly T[], d: Y
   return best;
 }
 
-/** 실제 배달 날짜 기준 단가. 고객 fixed가 있으면 그것, 아니면 가게 기본 단가 (BILLING_LOGIC §4) */
+/**
+ * 실제 배달 날짜 기준 단가 (BILLING_LOGIC §4)
+ * 고객 fixed → 그 값, plan → 그날의 기준 가격, inherit/없음 → 가게 기본 단가
+ */
 export function unitPriceAt(customer: CustomerRules, store: StoreRules, d: YMD): number {
   const cv = resolveVersion(customer.priceVersions, d);
   if (cv && cv.mode === 'fixed') return cv.unitPrice;
+  if (cv && cv.mode === 'plan') {
+    const pv = resolveVersion(store.plans?.[cv.planId] ?? [], d);
+    if (!pv) throw new EngineError('NO_PLAN_PRICE', `plan ${cv.planId} @ ${d}`);
+    return pv.unitPrice;
+  }
   const sv = resolveVersion(store.priceVersions, d);
   if (!sv) throw new EngineError('NO_STORE_PRICE', d);
   return sv.unitPrice;

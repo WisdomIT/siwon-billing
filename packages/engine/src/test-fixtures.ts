@@ -9,6 +9,7 @@ import type {
   PatternVersion,
   StorePriceVersion,
   StoreDay,
+  StoreDayException,
   StoreRules,
 } from './types';
 
@@ -75,6 +76,7 @@ export function calendar(
     store?: StoreRules;
     storeDays?: StoreDay[];
     overrides?: DayOverride[];
+    storeDayExceptions?: StoreDayException[];
   } = {},
 ): CalendarResult {
   return buildCalendar({
@@ -83,6 +85,7 @@ export function calendar(
     store: opts.store ?? STORE,
     storeDays: opts.storeDays ?? [],
     overrides: opts.overrides ?? [],
+    storeDayExceptions: opts.storeDayExceptions ?? [],
   });
 }
 

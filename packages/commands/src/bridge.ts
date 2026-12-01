@@ -18,6 +18,7 @@ import {
   type PaymentRecord,
   type RoundingUnit,
   type StoreDay,
+  type StoreDayException,
   type StoreRules,
   type Weekday,
   type YM,
@@ -35,6 +36,7 @@ export const SETTING_DEFAULTS: Record<SettingKey, string> = {
   rounding_unit: '0',
   auto_lock: '1',
   backup_dir: '',
+  dismissed_holidays: '',
 };
 
 export function getSetting(state: DbState, key: SettingKey): string {
@@ -51,12 +53,21 @@ export function lockedThroughOf(state: DbState, today: YMD): YMD | null {
 }
 
 export function storeRules(state: DbState): StoreRules {
+  const plans: Record<number, { effectiveFrom: YMD; unitPrice: number; createdSeq: number }[]> = {};
+  for (const r of state.price_plan_versions) {
+    (plans[r.plan_id] ??= []).push({
+      effectiveFrom: r.effective_from,
+      unitPrice: r.unit_price,
+      createdSeq: r.created_seq,
+    });
+  }
   return {
     priceVersions: state.store_price_versions.map((r) => ({
       effectiveFrom: r.effective_from,
       unitPrice: r.unit_price,
       createdSeq: r.created_seq,
     })),
+    plans,
   };
 }
 
@@ -70,16 +81,15 @@ export function customerRules(state: DbState, customerId: number): CustomerRules
     });
   const priceVersions: CustomerPriceVersion[] = state.customer_price_versions
     .filter((r) => r.customer_id === customerId)
-    .map((r) =>
-      r.mode === 'fixed' && r.unit_price !== null
-        ? {
-            effectiveFrom: r.effective_from,
-            createdSeq: r.created_seq,
-            mode: 'fixed',
-            unitPrice: r.unit_price,
-          }
-        : { effectiveFrom: r.effective_from, createdSeq: r.created_seq, mode: 'inherit' },
-    );
+    .map((r): CustomerPriceVersion => {
+      const base = { effectiveFrom: r.effective_from, createdSeq: r.created_seq };
+      if (r.mode === 'fixed' && r.unit_price !== null) {
+        return { ...base, mode: 'fixed', unitPrice: r.unit_price };
+      }
+      if (r.mode === 'plan' && r.plan_id !== null)
+        return { ...base, mode: 'plan', planId: r.plan_id };
+      return { ...base, mode: 'inherit' };
+    });
   return { patternVersions, priceVersions };
 }
 
@@ -91,6 +101,16 @@ export function storeDaysOf(state: DbState): StoreDay[] {
     ...(r.public_note !== null && { publicNote: r.public_note }),
     ...(r.internal_memo !== null && { internalMemo: r.internal_memo }),
   }));
+}
+
+export function storeDayExceptionsOf(state: DbState, customerId: number): StoreDayException[] {
+  return state.store_day_exceptions
+    .filter((e) => e.customer_id === customerId)
+    .map((e) => ({
+      date: e.date,
+      action: e.action,
+      ...(e.move_to !== null && { moveTo: e.move_to }),
+    }));
 }
 
 export function overridesOf(state: DbState, customerId: number): DayOverride[] {
@@ -157,6 +177,7 @@ export function computeMonth(state: DbState, customerId: number, month: YM): Mon
     store: storeRules(state),
     storeDays: storeDaysOf(state),
     overrides: overridesOf(state, customerId),
+    storeDayExceptions: storeDayExceptionsOf(state, customerId),
   });
   const lines = buildChargeLines(calendar.days);
   const draft = buildInvoiceDraft({

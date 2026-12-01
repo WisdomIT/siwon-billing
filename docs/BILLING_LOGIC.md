@@ -86,6 +86,20 @@ function unitPriceAt(customer, store, d): number {
 }
 ```
 
+### 기준 가격 (plan)
+
+반찬 가격은 같지만 **주 몇 회 받는지·가정/회사**에 따라 1회(1인분) 가격이 다르다. 그래서 "가정 주3회", "가정 주2회", "회사 주3회" 같은 **기준 가격**을 여러 개 두고, 고객은 그중 하나를 고른다(`mode: 'plan', planId`). 기준 가격의 단가도 시작일이 있는 버전으로 쌓는다.
+
+```ts
+type CustomerPriceVersion =
+  | { mode: 'inherit' } | { mode: 'plan'; planId } | { mode: 'fixed'; unitPrice };
+StoreRules.plans: Record<planId, StorePriceVersion[]>
+// plan → resolveVersion(store.plans[planId], d) 없으면 NO_PLAN_PRICE
+```
+
+- 기준 가격은 사장님이 **직접 고른다**. 요일을 바꿔 주 횟수가 달라지면 화면이 "기준 가격도 바꿀까요?"를 묻고, 고르면 같은 시작일로 단가 버전을 함께 추가한다(TC39).
+- 기준 가격의 단가가 바뀌면 그 기준 가격을 고른 고객만 바뀐다(TC38).
+
 - 고객 단가 버전이 없으면 inherit으로 본다.
 - 가게 기본 단가가 바뀌어도 `fixed` 고객은 영향받지 않는다(TC12).
 - **배달일의 단가는 실제 배달 날짜 기준이다.** 대체 배달도 실제로 배달한 날짜의 단가를 쓴다.
@@ -106,6 +120,7 @@ interface StoreDay {
 - `move`: 그날 예정된 배달을 `moveTo` 날짜로 옮긴다. **원래 날짜의 수량**을 가져간다.
 - 그날 배달이 예정되지 않은 고객은 영향 없음(TC05).
 - 대체일에 이미 같은 고객의 배달이 있으면 **수량을 합산**하고 `MERGED` 플래그를 단다(TC06, Open Question Q2).
+- **집마다 다르게**: 가게가 쉬거나 옮기는 날에도 어떤 집은 안 받고, 어떤 집은 내일, 어떤 집은 금요일에 받을 수 있다. 가게 일정은 **기본값**(모두 쉼 / 모두 ○일로)이고, 기본과 다른 집만 `StoreDayException { date, action: 'skip' | 'move', moveTo? }`으로 저장한다. 엔진은 그 고객의 달력을 만들 때 예외를 가게 일정 위에 덮어쓴 뒤 같은 규칙(합산·MERGED·월 경계)으로 처리한다(TC40~TC42). 가게 일정이 없는 날의 예외는 무시한다.
 - 공휴일(`Holiday`)은 자동으로 가게 일정을 만들지 않는다. UI가 "이날 공휴일인데 쉬나요?"라고 **제안**만 한다.
 
 ### 월 경계
@@ -278,7 +293,7 @@ computeBalance({ invoices, payments, asOf }): BalanceResult  // FIFO 배분, 청
 computePreviousBalance({ invoices, payments, month, asOf }): number
 diffCalendars(before, after, { lockedThrough, issuedMonths? }): CalendarDiff
   // { changes, lockedChanges, issuedMonthsAffected, codes: RETROACTIVE_CHANGE | ISSUED_MONTH_AFFECTED }
-resolveVersion(versions, d) / unitPriceAt(customer, store, d)
+resolveVersion(versions, d) / unitPriceAt(customer, store, d)   // store.plans: 기준 가격
 ```
 
 - 발행된 달의 변경은 그 달 전체가 잠긴 것으로 보므로 `RETROACTIVE_CHANGE`와 `ISSUED_MONTH_AFFECTED`가 함께 나온다.

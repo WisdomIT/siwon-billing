@@ -1,0 +1,172 @@
+/** 새 고객 등록 (첫 요일·기준 가격을 함께 만든다) */
+import {
+  computeMonth,
+  formatBizNo,
+  formatPhone,
+  type Command,
+  type CustomerType,
+  type Quantities,
+} from '@siwon/commands';
+import { dates } from '@siwon/engine';
+import { useState } from 'react';
+import { useData } from '../data/useData';
+import { dayLabel, monthLabel, won } from '../lib/format';
+import { activePlans } from '../lib/prices';
+import { useApply } from '../ui/apply';
+import { Notice } from '../ui/Notice';
+import { PatternEditor, weeklyCount } from '../ui/PatternEditor';
+import { choiceToInput, PricePicker, type PriceChoice } from '../ui/PricePicker';
+import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
+
+interface Props {
+  onDone: (customerId: number | null) => void;
+}
+
+export function CustomerNew({ onDone }: Props) {
+  const state = useData();
+  const { apply, preview } = useApply();
+  const [type, setType] = useState<CustomerType>('household');
+  const [name, setName] = useState('');
+  const [phone, setPhone] = useState('');
+  const [address, setAddress] = useState('');
+  const [bizNo, setBizNo] = useState('');
+  const [contact, setContact] = useState('');
+  const [pattern, setPattern] = useState<Quantities>({});
+  const [price, setPrice] = useState<PriceChoice | null>(() => {
+    const first = activePlans(state)[0];
+    return first ? { kind: 'plan', planId: first.id } : null;
+  });
+  const [start, setStart] = useState(() => defaultStartDate(state));
+  const unitLabel = type === 'company' ? '인분' : '회';
+  const priceInput = choiceToInput(price);
+
+  const cmd: Command = {
+    type: 'customer.create',
+    customerType: type,
+    name,
+    unitLabel,
+    ...(phone.trim() && { phone }),
+    ...(address.trim() && { address }),
+    ...(type === 'company' && bizNo.trim() && { bizNo }),
+    ...(type === 'company' && contact.trim() && { contactName: contact }),
+    initialPattern: { effectiveFrom: start, quantities: pattern },
+    ...(priceInput && { initialPrice: priceInput }),
+  };
+  const summary = `${name.trim() || '새 고객'} 등록`;
+  const ready = name.trim() !== '' && priceInput !== null;
+  const result = ready ? preview([cmd], summary) : null;
+  const created =
+    result && 'prepared' in result ? result.prepared.nextState.customers.at(-1) : undefined;
+  let previewText: string | null = null;
+  if (result && 'prepared' in result && created) {
+    const month = dates.monthOf(start);
+    try {
+      const r = computeMonth(result.prepared.nextState, created.id, month);
+      const count = r.calendar.days.reduce((s, d) => s + d.quantity, 0);
+      previewText = `${monthLabel(month)}: ${count}${unitLabel} ${won(r.draft.total)} (${dayLabel(start, false)}부터)`;
+    } catch {
+      previewText = null;
+    }
+  }
+
+  // 같은 상태에서 준비하므로 미리보기의 새 번호 = 실제로 저장될 번호
+  const submit = async () => {
+    if (ready && (await apply([cmd], summary))) onDone(created?.id ?? null);
+  };
+
+  const n = weeklyCount(pattern);
+
+  return (
+    <section className="page">
+      <h2>새 고객 등록</h2>
+      <div className="form-grid">
+        <fieldset className="choices span2">
+          <legend>어떤 고객인가요?</legend>
+          <label className="choice">
+            <input
+              type="radio"
+              checked={type === 'household'}
+              onChange={() => setType('household')}
+            />
+            가정 (1회씩 배달)
+          </label>
+          <label className="choice">
+            <input type="radio" checked={type === 'company'} onChange={() => setType('company')} />
+            회사 (인분 수로 배달)
+          </label>
+        </fieldset>
+        <label>
+          이름 (영수증에 나와요)
+          <input
+            value={name}
+            maxLength={100}
+            placeholder={type === 'company' ? '예: (주)시원상사' : '예: 김OO 님 댁'}
+            onChange={(e) => setName(e.target.value)}
+          />
+        </label>
+        <label>
+          전화번호
+          <input
+            value={phone}
+            inputMode="tel"
+            placeholder="숫자만 눌러도 돼요"
+            onChange={(e) => setPhone(formatPhone(e.target.value))}
+          />
+        </label>
+        <label className="span2">
+          주소
+          <input value={address} onChange={(e) => setAddress(e.target.value)} />
+        </label>
+        {type === 'company' && (
+          <>
+            <label>
+              사업자번호
+              <input
+                value={bizNo}
+                inputMode="numeric"
+                onChange={(e) => setBizNo(formatBizNo(e.target.value))}
+              />
+            </label>
+            <label>
+              담당자
+              <input value={contact} onChange={(e) => setContact(e.target.value)} />
+            </label>
+          </>
+        )}
+      </div>
+
+      <h3>
+        배달 요일{type === 'company' ? '과 인분' : ''}
+        {n > 0 && <span className="muted small"> · 주 {n}회</span>}
+      </h3>
+      <PatternEditor type={type} unitLabel={unitLabel} value={pattern} onChange={setPattern} />
+
+      <h3>기준 가격</h3>
+      <PricePicker state={state} date={start} value={price} onChange={setPrice} name="new-price" />
+
+      <StartDatePicker value={start} onChange={setStart} label="언제부터 배달하나요?" />
+
+      <div className="preview-box">
+        <strong>미리보기</strong>
+        {!ready ? (
+          <p className="muted">이름과 가격을 넣으면 이번 달 금액이 보여요.</p>
+        ) : result && 'message' in result ? (
+          <Notice>{result.message}</Notice>
+        ) : (
+          <p>{previewText ?? '이번 달 배달이 없어요.'}</p>
+        )}
+      </div>
+
+      <div className="actions">
+        <button
+          className="primary"
+          disabled={!ready || (result !== null && 'message' in result)}
+          onClick={() => void submit()}
+        >
+          등록하기
+        </button>
+        <button onClick={() => onDone(null)}>취소</button>
+      </div>
+    </section>
+  );
+}

@@ -1,6 +1,6 @@
 /**
  * DB 행 타입 — docs/DATA_MODEL.md 와 1:1 (컬럼 이름도 그대로 snake_case).
- * Rust 쪽(`src-tauri/migrations/0001_init.sql`, `db.rs`의 TABLES)과 함께 바꿔야 한다.
+ * Rust 쪽(`src-tauri/migrations/*.sql`, `db.rs`의 TABLES)과 함께 바꿔야 한다.
  */
 import type { YM, YMD } from '@siwon/engine';
 
@@ -60,8 +60,27 @@ export interface CustomerPriceVersionRow {
   id: number;
   customer_id: number;
   effective_from: YMD;
-  mode: 'inherit' | 'fixed';
+  mode: 'inherit' | 'plan' | 'fixed';
   unit_price: number | null;
+  plan_id: number | null;
+  created_seq: number;
+  created_at: string;
+}
+
+/** 기준 가격 ("가정 주3회" 등) */
+export interface PricePlanRow {
+  id: number;
+  name: string;
+  sort_order: number;
+  archived_at: string | null;
+  created_at: string;
+}
+
+export interface PricePlanVersionRow {
+  id: number;
+  plan_id: number;
+  effective_from: YMD;
+  unit_price: number;
   created_seq: number;
   created_at: string;
 }
@@ -78,6 +97,14 @@ export interface StoreDayRow {
   move_to: YMD | null;
   public_note: string | null;
   internal_memo: string | null;
+}
+
+/** 가게 일정의 고객별 예외: 이 집만 안 받음 / 이 집만 다른 날에 */
+export interface StoreDayExceptionRow {
+  date: YMD;
+  customer_id: number;
+  action: 'skip' | 'move';
+  move_to: YMD | null;
 }
 
 export interface DayOverrideRow {
@@ -150,8 +177,11 @@ export interface Tables {
   customers: CustomerRow;
   pattern_versions: PatternVersionRow;
   customer_price_versions: CustomerPriceVersionRow;
+  price_plans: PricePlanRow;
+  price_plan_versions: PricePlanVersionRow;
   holidays: HolidayRow;
   store_days: StoreDayRow;
+  store_day_exceptions: StoreDayExceptionRow;
   day_overrides: DayOverrideRow;
   adjustments: AdjustmentRow;
   invoices: InvoiceRow;
@@ -169,8 +199,11 @@ export const PRIMARY_KEYS = {
   customers: ['id'],
   pattern_versions: ['id'],
   customer_price_versions: ['id'],
+  price_plans: ['id'],
+  price_plan_versions: ['id'],
   holidays: ['date'],
   store_days: ['date'],
+  store_day_exceptions: ['date', 'customer_id'],
   day_overrides: ['customer_id', 'date'],
   adjustments: ['id'],
   invoices: ['id'],
