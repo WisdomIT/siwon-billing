@@ -2,6 +2,19 @@
 .DS_Store
 Thumbs.db
 
+# 의존성·빌드 결과
+node_modules/
+dist/
+dist-ssr/
+*.local
+*.log
+coverage/
+
+# 편집기
+.vscode/*
+!.vscode/extensions.json
+.idea/
+
 # 고객 데이터·백업 (절대 커밋 금지)
 *.db
 *.db-wal
