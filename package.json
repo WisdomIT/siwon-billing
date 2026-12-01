@@ -1,6 +1,6 @@
 {
   "name": "siwon-billing",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "private": true,
   "description": "시원국반찬 빌링 — 반찬가게 월 회원 배달 정산·영수증·수금 로컬 앱",
   "type": "module",

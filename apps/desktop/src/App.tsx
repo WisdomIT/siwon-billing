@@ -5,19 +5,23 @@ import {
   CalendarDays,
   ChevronLeft,
   ChevronRight,
+  ReceiptText,
   Redo2,
   Settings as SettingsIcon,
   Undo2,
   Users,
+  Wallet,
 } from 'lucide-react';
 import { backupBeforeUpdate, toBackendError } from './data/backend';
 import { dataStore, localClock } from './data/dataStore';
 import { useData } from './data/useData';
 import { addMonths, monthLabel } from './lib/format';
+import { Closing } from './screens/Closing';
 import { CustomerDetail } from './screens/CustomerDetail';
 import { Customers } from './screens/Customers';
 import { CustomerNew } from './screens/CustomerNew';
 import { MonthTable } from './screens/MonthTable';
+import { Payments } from './screens/Payments';
 import { Settings } from './screens/Settings';
 import { Setup } from './screens/Setup';
 import { Sidebar } from './screens/Sidebar';
@@ -27,12 +31,14 @@ import { UpdateContext } from './updater/context';
 import { UpdateDialog } from './updater/UpdateDialog';
 import { useAutoUpdate } from './updater/useAutoUpdate';
 
-type Tab = 'month' | 'customers' | 'settings';
+type Tab = 'month' | 'customers' | 'closing' | 'payments' | 'settings';
 type View =
   | { kind: 'month' }
   | { kind: 'customers' }
   | { kind: 'customer'; id: number; back: Tab }
   | { kind: 'newCustomer'; back: Tab }
+  | { kind: 'closing' }
+  | { kind: 'payments' }
   | { kind: 'settings' };
 
 export default function App() {
@@ -153,6 +159,12 @@ function Shell() {
           >
             <Users size={20} aria-hidden /> 고객 관리
           </button>
+          <button className={tab === 'closing' ? 'tab on' : 'tab'} onClick={() => go('closing')}>
+            <ReceiptText size={20} aria-hidden /> 마감
+          </button>
+          <button className={tab === 'payments' ? 'tab on' : 'tab'} onClick={() => go('payments')}>
+            <Wallet size={20} aria-hidden /> 수금
+          </button>
           <button className={tab === 'settings' ? 'tab on' : 'tab'} onClick={() => go('settings')}>
             <SettingsIcon size={20} aria-hidden /> 설정
           </button>
@@ -175,7 +187,11 @@ function Shell() {
         </div>
       </header>
       <div className="body">
-        <Sidebar month={month} onOpenStoreDay={openStoreDay} />
+        <Sidebar
+          month={month}
+          onOpenStoreDay={openStoreDay}
+          onOpenPayments={() => go('payments')}
+        />
         <main className="main">
           {view.kind === 'month' && (
             <MonthTable
@@ -196,6 +212,8 @@ function Shell() {
             />
           )}
           {view.kind === 'newCustomer' && <CustomerNew onDone={() => go(view.back)} />}
+          {view.kind === 'closing' && <Closing month={month} />}
+          {view.kind === 'payments' && <Payments />}
           {view.kind === 'settings' && <Settings />}
         </main>
       </div>

@@ -56,6 +56,35 @@ export function backupNow(reason: string): Promise<string> {
   return memory ? memory.backupNow(reason) : call<string>('backup_now', { reason });
 }
 
+export interface OutFile {
+  name: string;
+  data: Uint8Array;
+}
+
+function toBase64(bytes: Uint8Array): string {
+  let bin = '';
+  const CHUNK = 0x8000;
+  for (let i = 0; i < bytes.length; i += CHUNK) {
+    bin += String.fromCharCode(...bytes.subarray(i, i + CHUNK));
+  }
+  return btoa(bin);
+}
+
+/** 영수증 파일 저장: 문서 폴더/시원국반찬 영수증/YYYY-MM/. 반환값 = 저장한 폴더 */
+export function saveReceiptFiles(month: string, files: OutFile[]): Promise<string> {
+  if (memory) return memory.saveReceiptFiles(month, files);
+  return call<string>('save_receipt_files', {
+    month,
+    files: files.map((f) => ({ name: f.name, dataB64: toBase64(f.data) })),
+  });
+}
+
+/** 저장한 영수증 폴더를 파일 탐색기로 열기 */
+export function openReceiptFolder(path: string): Promise<void> {
+  if (memory) return Promise.resolve();
+  return call<void>('open_receipt_folder', { path });
+}
+
 /** DB를 아예 열지 못한 상태(백업할 데이터에 접근할 수 없음) */
 const NO_DATABASE = new Set(['OPEN_FAILED', 'SCHEMA_TOO_NEW', 'MIGRATION_FAILED', 'LOAD_FAILED']);
 
