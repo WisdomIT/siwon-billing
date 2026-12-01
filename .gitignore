@@ -1,0 +1,12 @@
+# OS
+.DS_Store
+Thumbs.db
+
+# 고객 데이터·백업 (절대 커밋 금지)
+*.db
+*.db-wal
+*.db-shm
+backups/
+
+# 업데이트 서명 키
+*.key
