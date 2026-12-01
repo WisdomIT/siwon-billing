@@ -1,5 +1,5 @@
 /** 설정: 가게 정보 · 기준 가격 · 마감 시각 · 끝전 · 지난 날짜 보호 · 공휴일 · 정보 */
-import { formatPhone, getSetting, type SettingKey } from '@siwon/commands';
+import { formatBizNo, formatPhone, getSetting, type SettingKey } from '@siwon/commands';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
@@ -16,6 +16,8 @@ export function Settings() {
   const today = localClock().today;
   const [storeName, setStoreName] = useState(getSetting(state, 'store_name'));
   const [storePhone, setStorePhone] = useState(getSetting(state, 'store_phone'));
+  const [storeAccount, setStoreAccount] = useState(getSetting(state, 'store_account'));
+  const [storeBizNo, setStoreBizNo] = useState(getSetting(state, 'store_biz_no'));
   const [year, setYear] = useState(today.slice(0, 4));
   const [holDate, setHolDate] = useState('');
   const [holName, setHolName] = useState('');
@@ -45,19 +47,39 @@ export function Settings() {
             onChange={(e) => setStorePhone(formatPhone(e.target.value))}
           />
         </label>
+        <label>
+          입금 계좌
+          <input
+            value={storeAccount}
+            placeholder="예: 농협 000-0000-0000 (예금주 홍길동)"
+            onChange={(e) => setStoreAccount(e.target.value)}
+          />
+        </label>
+        <label>
+          사업자등록번호 (거래명세서에 나와요)
+          <input
+            value={storeBizNo}
+            inputMode="numeric"
+            onChange={(e) => setStoreBizNo(formatBizNo(e.target.value))}
+          />
+        </label>
       </div>
       <div className="actions">
         <button
           className="primary"
           disabled={
             storeName === getSetting(state, 'store_name') &&
-            storePhone === getSetting(state, 'store_phone')
+            storePhone === getSetting(state, 'store_phone') &&
+            storeAccount === getSetting(state, 'store_account') &&
+            storeBizNo === getSetting(state, 'store_biz_no')
           }
           onClick={() =>
             void apply(
               [
                 { type: 'settings.update', key: 'store_name', value: storeName },
                 { type: 'settings.update', key: 'store_phone', value: storePhone },
+                { type: 'settings.update', key: 'store_account', value: storeAccount },
+                { type: 'settings.update', key: 'store_biz_no', value: storeBizNo },
               ],
               '가게 정보 고침',
             )

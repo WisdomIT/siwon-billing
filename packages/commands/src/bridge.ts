@@ -32,6 +32,8 @@ const WEEKDAYS: readonly Weekday[] = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 
 export const SETTING_DEFAULTS: Record<SettingKey, string> = {
   store_name: '시원국반찬',
   store_phone: '',
+  store_account: '',
+  store_biz_no: '',
   same_day_cutoff: '09:00',
   rounding_unit: '0',
   auto_lock: '1',

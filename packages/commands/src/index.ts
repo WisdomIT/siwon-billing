@@ -43,3 +43,10 @@ export {
   type Confirmations,
   type Prepared,
 } from './history';
+export {
+  SNAPSHOT_VERSION,
+  buildInvoiceSnapshot,
+  parseSnapshot,
+  type InvoiceSnapshot,
+  type SnapshotDay,
+} from './snapshot';
