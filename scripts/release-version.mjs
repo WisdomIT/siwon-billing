@@ -48,4 +48,13 @@ const template = `${marker}\n\n### 사장님께\n\n### 개발\n\n## [${version}]
 const afterMarker = changelog.slice(idx + marker.length);
 writeFileSync(CHANGELOG, changelog.slice(0, idx) + template + afterMarker);
 
+// JSON.stringify 결과를 저장소 포맷(prettier)에 맞춘다
+execFileSync(
+  'pnpm',
+  ['exec', 'prettier', '--write', TAURI_CONF, 'package.json', 'apps/desktop/package.json'],
+  {
+    stdio: 'ignore',
+  },
+);
+
 console.log(`버전 ${current} → ${version}. CHANGELOG의 "사장님께" 문구를 확인하세요.`);
