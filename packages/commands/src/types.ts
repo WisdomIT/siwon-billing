@@ -149,6 +149,8 @@ export interface StoreDayExceptionInput {
 export type SettingKey =
   | 'store_name'
   | 'store_phone'
+  | 'store_account'
+  | 'store_biz_no'
   | 'same_day_cutoff'
   | 'rounding_unit'
   | 'auto_lock'

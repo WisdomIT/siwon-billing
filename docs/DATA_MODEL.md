@@ -21,7 +21,7 @@ CREATE TABLE meta (
 
 -- 가게 설정 (키-값)
 CREATE TABLE settings (
-  key   TEXT PRIMARY KEY,          -- 'store_name','store_phone','same_day_cutoff'('09:00'),
+  key   TEXT PRIMARY KEY,          -- 'store_name','store_phone','store_account','store_biz_no','same_day_cutoff'('09:00'),
   value TEXT NOT NULL              -- 'rounding_unit'('0'),'auto_lock'('1'),'backup_dir',...
 );
 

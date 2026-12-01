@@ -41,6 +41,9 @@ importers:
       '@siwon/engine':
         specifier: workspace:*
         version: link:../../packages/engine
+      '@siwon/receipt':
+        specifier: workspace:*
+        version: link:../../packages/receipt
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
@@ -96,7 +99,14 @@ importers:
 
   packages/engine: {}
 
-  packages/receipt: {}
+  packages/receipt:
+    dependencies:
+      '@siwon/commands':
+        specifier: workspace:*
+        version: link:../commands
+      '@siwon/engine':
+        specifier: workspace:*
+        version: link:../engine
 
 packages:
 

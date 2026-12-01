@@ -2,15 +2,8 @@
  * 명령 하나 → 검증 + 행 단위 변경(Mutation) 목록.
  * 상태를 직접 바꾸지 않는다. 같은 batch 안의 다음 명령은 앞 명령을 적용한 상태를 본다.
  */
-import {
-  computePreviousBalance,
-  dates,
-  ENGINE_VERSION,
-  EngineError,
-  type Weekday,
-  type YM,
-} from '@siwon/engine';
-import { computeMonth, getSetting, invoiceRecords, paymentRecords } from './bridge';
+import { dates, type Weekday, type YM } from '@siwon/engine';
+import { buildInvoiceSnapshot } from './snapshot';
 import { CommandError } from './errors';
 import { formatBizNo, formatPhone } from './phone';
 import { findRow, nextId, put, remove, type Mutation } from './mutation';
@@ -175,72 +168,17 @@ function buildInvoiceRow(
   id: number,
   ctx: HandlerContext,
 ): InvoiceRow {
-  let result;
-  try {
-    result = computeMonth(state, customer.id, month);
-  } catch (e) {
-    if (e instanceof EngineError && e.code === 'NO_STORE_PRICE') {
-      throw new CommandError(
-        'CALCULATION_FAILED',
-        '가게 기본 단가가 정해지지 않은 날짜가 있어요. 설정에서 기본 단가를 먼저 넣어 주세요.',
-        e.message,
-      );
-    }
-    throw e;
-  }
-  const prevBalance = computePreviousBalance({
-    invoices: invoiceRecords(state, customer.id),
-    payments: paymentRecords(state, customer.id),
-    month,
-    asOf: ctx.today,
-  });
-  const version =
-    state.invoices
-      .filter((r) => r.customer_id === customer.id && r.month === month)
-      .reduce((max, r) => Math.max(max, r.version), 0) + 1;
-  const snapshot = {
-    snapshotVersion: 1,
-    engineVersion: ENGINE_VERSION,
-    month,
-    version,
-    issuedAt: ctx.now,
-    customer: {
-      name: customer.name,
-      type: customer.type,
-      unitLabel: customer.unit_label,
-      receiptStyle: customer.receipt_style,
-      bizNo: customer.biz_no,
-      contactName: customer.contact_name,
-    },
-    store: {
-      name: getSetting(state, 'store_name'),
-      phone: getSetting(state, 'store_phone'),
-    },
-    // 출력물이므로 화면 전용 메모(internalNotes)는 담지 않는다 (AGENTS.md 절대 규칙 8)
-    days: result.calendar.days.map((d) => ({
-      date: d.date,
-      quantity: d.quantity,
-      unitPrice: d.unitPrice,
-      source: d.source,
-      movedFrom: d.movedFrom,
-      flags: d.flags,
-      notes: d.notes,
-    })),
-    cancelled: result.calendar.cancelled,
-    draft: result.draft,
-    prevBalance,
-    amountDue: result.draft.total + prevBalance,
-  };
+  const snapshot = buildInvoiceSnapshot(state, customer, month, ctx);
   return {
     id,
     customer_id: customer.id,
     month,
-    version,
+    version: snapshot.version,
     status: 'issued',
-    total: result.draft.total,
-    prev_balance: prevBalance,
+    total: snapshot.draft.total,
+    prev_balance: snapshot.prevBalance,
     snapshot_json: JSON.stringify(snapshot),
-    engine_version: ENGINE_VERSION,
+    engine_version: snapshot.engineVersion,
     issued_at: ctx.now,
     voided_at: null,
     void_reason: null,
@@ -254,6 +192,10 @@ function settingValue(key: SettingKey, value: unknown): string {
       return requiredText(v, '가게 이름', 50);
     case 'store_phone':
       return formatPhone(optionalText(v, '가게 전화번호', 50) ?? '');
+    case 'store_account':
+      return optionalText(v, '입금 계좌', 100) ?? '';
+    case 'store_biz_no':
+      return formatBizNo(optionalText(v, '사업자등록번호', 20) ?? '');
     case 'same_day_cutoff':
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) {
         throw new CommandError('INVALID_INPUT', '마감 시각은 09:00처럼 적어 주세요.', v);
@@ -876,6 +818,8 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
         [
           'store_name',
           'store_phone',
+          'store_account',
+          'store_biz_no',
           'same_day_cutoff',
           'rounding_unit',
           'auto_lock',

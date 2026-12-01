@@ -1161,3 +1161,231 @@ button.icon-btn {
   border: 1px solid #f3cfc6;
   border-radius: 10px;
 }
+
+/* ── 마감 ───────────────────────────── */
+.closing .page-head p {
+  margin: 0;
+}
+
+.check-box {
+  border: 1px solid #f3cfc6;
+  background: #fff8f0;
+  border-radius: 12px;
+  padding: 12px 20px;
+  margin: 16px 0;
+}
+
+.check-box h3 {
+  margin: 0 0 8px;
+  color: #8a4b00;
+}
+
+.check-box ul {
+  margin: 0;
+  padding-left: 20px;
+}
+
+.check-box li {
+  padding: 2px 0;
+}
+
+.closing-grid {
+  display: grid;
+  grid-template-columns: 280px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+  margin-top: 16px;
+}
+
+.closing-list {
+  position: sticky;
+  top: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.closing-list .search {
+  width: 100%;
+  min-width: 0;
+}
+
+.closing-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  max-height: calc(100vh - 260px);
+  overflow-y: auto;
+}
+
+.closing-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.closing-list li.muted {
+  padding: 12px 16px;
+}
+
+.closing-list button {
+  width: 100%;
+  border: 0;
+  border-radius: 0;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 8px;
+  justify-items: start;
+  text-align: left;
+  padding: 10px 16px;
+  background: none;
+}
+
+.closing-list button.on {
+  background: var(--surface-2);
+  box-shadow: inset 3px 0 0 var(--ink);
+}
+
+.closing-list .name {
+  font-weight: 600;
+}
+
+.closing-list .amount {
+  justify-self: end;
+}
+
+.closing-list .status {
+  grid-column: 1 / -1;
+}
+
+.status {
+  font-size: 0.85rem;
+  color: var(--ink-2);
+}
+
+.status.st-ready {
+  color: var(--brand-dark);
+}
+
+.status.st-issued {
+  color: #2e6b3a;
+}
+
+.status.st-changed,
+.status.st-error {
+  color: #8a4b00;
+}
+
+.status.st-empty {
+  color: var(--ink-3);
+}
+
+.closing-detail {
+  min-width: 0;
+}
+
+.detail-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 8px;
+}
+
+.detail-head h3 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+
+.detail-head .spacer {
+  flex: 1;
+}
+
+.closing-detail h4 {
+  font-size: 1.05rem;
+  font-weight: 600;
+  margin: 24px 0 8px;
+}
+
+.changed-box {
+  margin: 8px 0;
+}
+
+.receipt-head {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.receipt-head h4 {
+  flex: 1;
+}
+
+.receipt-box {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  overflow: hidden;
+  background: var(--surface);
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.06);
+}
+
+.receipt-box iframe {
+  border: 0;
+  display: block;
+  transform-origin: 0 0;
+}
+
+.adj-list {
+  list-style: none;
+  margin: 0 0 12px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+}
+
+.adj-list li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 12px;
+  padding: 8px 16px;
+}
+
+.adj-list li + li {
+  border-top: 1px solid var(--line);
+}
+
+.adj-label {
+  font-weight: 600;
+}
+
+.adj-amount.minus {
+  color: var(--brand-dark);
+}
+
+.adj-memo {
+  color: var(--ink-2);
+  font-size: 0.85rem;
+}
+
+.adj-actions {
+  margin-left: auto;
+  display: flex;
+  gap: 8px;
+}
+
+.adj-form {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  padding: 16px;
+  display: grid;
+  gap: 12px;
+}
+
+.block-label {
+  display: grid;
+  gap: 4px;
+  margin-top: 12px;
+}
