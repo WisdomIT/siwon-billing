@@ -1,0 +1,77 @@
+:root {
+  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-size: 18px;
+  line-height: 1.6;
+  color: #1f2328;
+  background: #fafaf7;
+}
+
+body {
+  margin: 0;
+}
+
+main {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 24px;
+}
+
+h1 {
+  font-size: 2rem;
+  margin: 0 0 8px;
+}
+
+.muted {
+  color: #59636e;
+}
+
+.dialog-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgb(0 0 0 / 0.35);
+  display: grid;
+  place-items: center;
+}
+
+.dialog {
+  background: #fff;
+  border-radius: 12px;
+  padding: 28px;
+  width: min(480px, 90vw);
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.2);
+}
+
+.dialog h2 {
+  margin-top: 0;
+}
+
+.dialog .notes {
+  white-space: pre-wrap;
+}
+
+.actions {
+  display: flex;
+  gap: 12px;
+  margin-top: 24px;
+}
+
+button {
+  font: inherit;
+  font-size: 1rem;
+  padding: 14px 22px;
+  border-radius: 10px;
+  border: 1px solid #c8ccd0;
+  background: #fff;
+  cursor: pointer;
+}
+
+button.primary {
+  background: #1f6f43;
+  border-color: #1f6f43;
+  color: #fff;
+}
+
+button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

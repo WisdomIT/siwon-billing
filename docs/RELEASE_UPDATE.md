@@ -16,7 +16,7 @@ main push
                  ├─ latest.json (버전, 노트, 플랫폼별 URL·서명)
                  └─ 초안 Release 생성 + 태그
 사람이 점검 → Release 게시
-  └─ https://github.com/<owner>/<repo>/releases/latest/download/latest.json 갱신
+  └─ https://github.com/WisdomIT/siwon-billing/releases/latest/download/latest.json 갱신
 앱 (tauri-plugin-updater)
   └─ 시작 시 + 6시간마다 latest.json 확인 → 새 버전이면 안내 → 백업 → 설치 → 재시작 → 마이그레이션
 ```
@@ -50,7 +50,7 @@ pnpm tauri signer generate -w ~/.tauri/siwon-billing.key
     "updater": {
       "pubkey": "<공개키 내용>",
       "endpoints": [
-        "https://github.com/<owner>/<release-repo>/releases/latest/download/latest.json"
+        "https://github.com/WisdomIT/siwon-billing/releases/latest/download/latest.json"
       ],
       "windows": { "installMode": "passive" }
     }
@@ -61,85 +61,19 @@ pnpm tauri signer generate -w ~/.tauri/siwon-billing.key
 권한(`src-tauri/capabilities/default.json`)에 `updater:default`, `process:allow-restart` 추가.
 Rust: `tauri-plugin-updater`, `tauri-plugin-process` 등록.
 
-### 비공개 저장소라면
+### 저장소 공개 여부 (Q13 확정: 공개)
 
-`releases/latest/download/...`는 **공개 접근**이 가능해야 앱이 받을 수 있다. 소스를 비공개로 둘 거면:
+`releases/latest/download/...`는 공개 접근이 가능해야 앱이 받을 수 있다. 소스 저장소 `WisdomIT/siwon-billing`을 **공개**로 운영하므로 같은 저장소의 Release를 그대로 쓴다(배포 전용 저장소 불필요). 고객 데이터·서명 키는 저장소에 절대 올리지 않는다(`.gitignore`).
 
-- 소스 저장소(비공개)와 **배포 전용 공개 저장소**(예: `siwon-billing-releases`, 파일만 올라감)를 분리하고
-- tauri-action의 `owner`/`repo` 입력으로 배포 저장소에 Release를 만든다(이때 그 저장소에 쓰기 권한이 있는 토큰을 Secret으로 사용).
+## 4. release.yml
 
-어느 쪽으로 할지는 HANDOFF의 Open Question Q13.
+실제 파일: [`.github/workflows/release.yml`](../.github/workflows/release.yml)
 
-## 4. release.yml (초안)
-
-```yaml
-name: release
-on:
-  push:
-    branches: [main]
-
-jobs:
-  check:
-    runs-on: ubuntu-latest
-    outputs:
-      version: ${{ steps.v.outputs.version }}
-      exists: ${{ steps.t.outputs.exists }}
-    steps:
-      - uses: actions/checkout@v4
-        with: { fetch-depth: 0 }
-      - id: v
-        run: echo "version=$(jq -r .version apps/desktop/src-tauri/tauri.conf.json)" >> "$GITHUB_OUTPUT"
-      - id: t
-        run: |
-          if git rev-parse "v${{ steps.v.outputs.version }}" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"; else echo "exists=false" >> "$GITHUB_OUTPUT"; fi
-
-  build:
-    needs: check
-    if: needs.check.outputs.exists == 'false'
-    permissions: { contents: write }
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: windows-latest
-            args: ''
-          - platform: macos-latest
-            args: '--target universal-apple-darwin'
-    runs-on: ${{ matrix.platform }}
-    steps:
-      - uses: actions/checkout@v4
-      - uses: pnpm/action-setup@v4
-      - uses: actions/setup-node@v4
-        with: { node-version: 22, cache: pnpm }
-      - uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: ${{ matrix.platform == 'macos-latest' && 'aarch64-apple-darwin,x86_64-apple-darwin' || '' }}
-      - uses: swatinem/rust-cache@v2
-        with: { workspaces: 'apps/desktop/src-tauri -> target' }
-      - run: pnpm install --frozen-lockfile
-      - run: pnpm test            # 엔진 테스트 최종 확인
-      - id: notes
-        shell: bash
-        run: node scripts/extract-changelog.mjs "${{ needs.check.outputs.version }}" > notes.md
-      - uses: tauri-apps/tauri-action@v0
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
-          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
-        with:
-          projectPath: apps/desktop
-          tagName: v__VERSION__
-          releaseName: '시원국반찬 빌링 v__VERSION__'
-          releaseBodyPath: notes.md
-          releaseDraft: true
-          prerelease: false
-          args: ${{ matrix.args }}
-```
-
+- `check` 잡: `tauri.conf.json`의 버전을 읽고 태그 `v<버전>`이 이미 있으면 종료.
+- `build` 잡(Windows, macOS universal): `pnpm test` → CHANGELOG의 "사장님께" 추출(`scripts/extract-changelog.mjs`) → `tauri-apps/tauri-action@v1`로 빌드·서명·초안 Release 생성(릴리즈 노트는 `releaseBody` 입력으로 전달).
 - 태그는 tauri-action이 Release와 함께 만든다. **사람이 태그를 직접 만들지 않는다.**
 - `GITHUB_TOKEN`으로 만든 태그는 다른 워크플로를 트리거하지 않으므로, 빌드를 태그 트리거가 아니라 main push 트리거 + 태그 존재 검사로 설계했다.
-- `latest.json`의 `notes`에는 CHANGELOG의 "사장님께" 섹션만 넣는다(`extract-changelog.mjs`가 분리). 액션 버전·입력 이름은 구현 시점의 tauri-action 문서로 확인할 것.
+- `latest.json`의 `notes`에는 CHANGELOG의 "사장님께" 섹션만 넣는다(`extract-changelog.mjs`가 분리).
 
 ## 5. 앱 내 업데이트 흐름
 
