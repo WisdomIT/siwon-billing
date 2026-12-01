@@ -1,5 +1,5 @@
 /**
- * docs/TEST_CASES.md 시나리오 TC01~TC36.
+ * docs/TEST_CASES.md 시나리오 TC01~TC39.
  * 기대값을 바꿔야 한다고 판단되면 코드를 맞추지 말고 먼저 보고한다 (AGENTS.md §4).
  */
 import { describe, expect, it } from 'vitest';
@@ -492,5 +492,60 @@ describe('결정성', () => {
       const r = calendar({ patternVersions: versions, priceVersions: [] });
       expect(dayNums(r)).toEqual([1, 8, 15, 22, 29]);
     }
+  });
+});
+
+describe('기준 가격 (TC37~TC39)', () => {
+  // 기준 가격 1 "가정 주3회" 4,000, 2 "가정 주2회" 4,500 (둘 다 from 2026-01-01)
+  const PLANS: StoreRules = {
+    ...STORE,
+    plans: {
+      1: [storePrice('2026-01-01', 4000)],
+      2: [storePrice('2026-01-01', 4500)],
+    },
+  };
+  const plan = (effectiveFrom: string, planId: number) =>
+    ({ effectiveFrom, mode: 'plan', planId, createdSeq: 900 + planId }) as const;
+
+  it('TC37 박씨네 + 기준 가격 "가정 주2회": 4,500×10 = 45,000', () => {
+    const r = calendar(withRules(PARK, { prices: [plan('2026-01-01', 2)] }), { store: PLANS });
+    expect(lineTuples(r)).toEqual([[4500, 10, 45000]]);
+  });
+
+  it('TC38 TC37 + "가정 주2회" 가격 12-15부터 5,000: 라인 2개, 48,000', () => {
+    const store: StoreRules = {
+      ...PLANS,
+      plans: {
+        ...PLANS.plans,
+        2: [storePrice('2026-01-01', 4500), storePrice('2026-12-15', 5000)],
+      },
+    };
+    const r = calendar(withRules(PARK, { prices: [plan('2026-01-01', 2)] }), { store });
+    expect(lineTuples(r)).toEqual([
+      [4500, 4, 18000],
+      [5000, 6, 30000],
+    ]);
+    // 가게 기본 단가·다른 기준 가격 고객은 영향 없음
+    expect(subtotal(calendar(KIM, { store }))).toBe(52000);
+  });
+
+  it('TC39 김씨네 "주3회" → 12-09부터 화·목 + "주2회": 12,000 + 31,500 = 43,500', () => {
+    const r = calendar(
+      withRules(KIM, {
+        patterns: [pattern('2026-12-09', { tue: 1, thu: 1 })],
+        prices: [plan('2026-03-01', 1), plan('2026-12-09', 2)],
+      }),
+      { store: PLANS },
+    );
+    expect(lineTuples(r)).toEqual([
+      [4000, 3, 12000],
+      [4500, 7, 31500],
+    ]);
+  });
+
+  it('기준 가격에 그날 단가가 없으면 NO_PLAN_PRICE', () => {
+    expect(() =>
+      calendar(withRules(PARK, { prices: [plan('2026-01-01', 3)] }), { store: PLANS }),
+    ).toThrow(expect.objectContaining({ code: 'NO_PLAN_PRICE' }));
   });
 });

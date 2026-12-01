@@ -1,11 +1,21 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { dates } from '@siwon/engine';
 import { getVersion } from '@tauri-apps/api/app';
+import {
+  CalendarDays,
+  ChevronLeft,
+  ChevronRight,
+  Redo2,
+  Settings as SettingsIcon,
+  Undo2,
+  Users,
+} from 'lucide-react';
 import { backupBeforeUpdate, toBackendError } from './data/backend';
 import { dataStore, localClock } from './data/dataStore';
 import { useData } from './data/useData';
 import { addMonths, monthLabel } from './lib/format';
 import { CustomerDetail } from './screens/CustomerDetail';
+import { Customers } from './screens/Customers';
 import { CustomerNew } from './screens/CustomerNew';
 import { MonthTable } from './screens/MonthTable';
 import { Settings } from './screens/Settings';
@@ -17,10 +27,12 @@ import { UpdateContext } from './updater/context';
 import { UpdateDialog } from './updater/UpdateDialog';
 import { useAutoUpdate } from './updater/useAutoUpdate';
 
+type Tab = 'month' | 'customers' | 'settings';
 type View =
   | { kind: 'month' }
-  | { kind: 'customer'; id: number }
-  | { kind: 'newCustomer' }
+  | { kind: 'customers' }
+  | { kind: 'customer'; id: number; back: Tab }
+  | { kind: 'newCustomer'; back: Tab }
   | { kind: 'settings' };
 
 export default function App() {
@@ -89,7 +101,7 @@ function Shell() {
   const openStoreDay = (date: string, mode?: 'move') =>
     setStoreDay(mode ? { date, mode } : { date });
 
-  if (state.store_price_versions.length === 0) {
+  if (state.store_price_versions.length === 0 && state.price_plans.length === 0) {
     return (
       <main className="center">
         <h1>시원국반찬 빌링</h1>
@@ -98,33 +110,49 @@ function Shell() {
     );
   }
 
-  const openCustomer = (id: number) => setView({ kind: 'customer', id });
+  const tab: Tab =
+    view.kind === 'customer' || view.kind === 'newCustomer'
+      ? view.back
+      : view.kind === 'customers'
+        ? 'customers'
+        : view.kind;
+  const go = (t: Tab) => setView({ kind: t } as View);
+  const openCustomer = (id: number) => setView({ kind: 'customer', id, back: tab });
+  const newCustomer = () => setView({ kind: 'newCustomer', back: tab });
 
   return (
     <div className="app">
       <header className="topbar">
         <div className="month-nav">
-          <button aria-label="지난달" onClick={() => setMonth((m) => addMonths(m, -1))}>
-            ◀
+          <button
+            className="icon-btn"
+            aria-label="지난달"
+            onClick={() => setMonth((m) => addMonths(m, -1))}
+          >
+            <ChevronLeft size={22} aria-hidden />
           </button>
           <strong className="month-title">{monthLabel(month)}</strong>
-          <button aria-label="다음 달" onClick={() => setMonth((m) => addMonths(m, 1))}>
-            ▶
+          <button
+            className="icon-btn"
+            aria-label="다음 달"
+            onClick={() => setMonth((m) => addMonths(m, 1))}
+          >
+            <ChevronRight size={22} aria-hidden />
           </button>
           <button onClick={() => setMonth(dates.monthOf(localClock().today))}>이번 달</button>
         </div>
         <nav className="tabs">
-          <button
-            className={view.kind === 'month' ? 'tab on' : 'tab'}
-            onClick={() => setView({ kind: 'month' })}
-          >
-            월 표
+          <button className={tab === 'month' ? 'tab on' : 'tab'} onClick={() => go('month')}>
+            <CalendarDays size={20} aria-hidden /> 월 표
           </button>
           <button
-            className={view.kind === 'settings' ? 'tab on' : 'tab'}
-            onClick={() => setView({ kind: 'settings' })}
+            className={tab === 'customers' ? 'tab on' : 'tab'}
+            onClick={() => go('customers')}
           >
-            설정
+            <Users size={20} aria-hidden /> 고객 관리
+          </button>
+          <button className={tab === 'settings' ? 'tab on' : 'tab'} onClick={() => go('settings')}>
+            <SettingsIcon size={20} aria-hidden /> 설정
           </button>
         </nav>
         <div className="undo-group">
@@ -133,33 +161,39 @@ function Shell() {
             disabled={!undoLabel}
             title={undoLabel ? `되돌리기: ${undoLabel} (Ctrl+Z)` : ''}
           >
-            ↶ 실행 취소
+            <Undo2 size={20} aria-hidden /> 실행 취소
           </button>
           <button
             onClick={() => void redo()}
             disabled={!redoLabel}
             title={redoLabel ? `다시 하기: ${redoLabel}` : ''}
           >
-            ↷ 다시 하기
+            <Redo2 size={20} aria-hidden /> 다시 하기
           </button>
         </div>
       </header>
       <div className="body">
-        <Sidebar
-          month={month}
-          selectedCustomer={view.kind === 'customer' ? view.id : null}
-          onOpenCustomer={openCustomer}
-          onNewCustomer={() => setView({ kind: 'newCustomer' })}
-          onOpenStoreDay={openStoreDay}
-        />
+        <Sidebar month={month} onOpenStoreDay={openStoreDay} />
         <main className="main">
           {view.kind === 'month' && (
-            <MonthTable month={month} onOpenStoreDay={openStoreDay} onOpenCustomer={openCustomer} />
+            <MonthTable
+              month={month}
+              onOpenStoreDay={openStoreDay}
+              onOpenCustomer={openCustomer}
+              onNewCustomer={newCustomer}
+            />
+          )}
+          {view.kind === 'customers' && (
+            <Customers month={month} onOpenCustomer={openCustomer} onNewCustomer={newCustomer} />
           )}
           {view.kind === 'customer' && (
-            <CustomerDetail customerId={view.id} onBack={() => setView({ kind: 'month' })} />
+            <CustomerDetail
+              customerId={view.id}
+              backLabel={view.back === 'month' ? '월 표로' : '고객 목록으로'}
+              onBack={() => go(view.back)}
+            />
           )}
-          {view.kind === 'newCustomer' && <CustomerNew onDone={() => setView({ kind: 'month' })} />}
+          {view.kind === 'newCustomer' && <CustomerNew onDone={() => go(view.back)} />}
           {view.kind === 'settings' && <Settings />}
         </main>
       </div>

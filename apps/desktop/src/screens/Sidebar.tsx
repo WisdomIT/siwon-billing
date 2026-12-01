@@ -1,37 +1,26 @@
+/** 왼쪽: 할 일(공휴일 "쉬나요?", 확인할 칸) · 최근 바꾼 것. 고객 목록은 [고객 관리] 탭에 */
 import { getSetting } from '@siwon/commands';
 import type { YM } from '@siwon/engine';
-import { useMemo, useState } from 'react';
+import { History, ListTodo, TriangleAlert } from 'lucide-react';
+import { useMemo } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { dayLabel, timeLabel } from '../lib/format';
 import { holidaySuggestions, monthWarnings, recentChanges } from '../lib/suggest';
 import { useApply } from '../ui/apply';
-import { activeCustomers } from './MonthTable';
 
 interface Props {
   month: YM;
-  selectedCustomer: number | null;
-  onOpenCustomer: (id: number) => void;
-  onNewCustomer: () => void;
   onOpenStoreDay: (date: string, mode?: 'move') => void;
 }
 
-export function Sidebar({
-  month,
-  selectedCustomer,
-  onOpenCustomer,
-  onNewCustomer,
-  onOpenStoreDay,
-}: Props) {
+export function Sidebar({ month, onOpenStoreDay }: Props) {
   const state = useData();
   const { apply } = useApply();
-  const [showArchived, setShowArchived] = useState(false);
   const today = localClock().today;
   const suggestions = useMemo(() => holidaySuggestions(state, month), [state, month]);
   const warnings = useMemo(() => monthWarnings(state, month), [state, month]);
   const recent = useMemo(() => recentChanges(state), [state]);
-  const customers = activeCustomers(state.customers);
-  const archived = state.customers.filter((c) => c.archived_at);
 
   const closeOn = (date: string, name: string) =>
     apply(
@@ -49,7 +38,9 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <section>
-        <h3>할 일</h3>
+        <h3>
+          <ListTodo size={20} aria-hidden className="icon" /> 할 일
+        </h3>
         {suggestions.length === 0 && warnings.length === 0 && (
           <p className="muted">확인할 것이 없어요.</p>
         )}
@@ -68,50 +59,16 @@ export function Sidebar({
         ))}
         {warnings.map((w) => (
           <p key={`${w.customerId}-${w.date}`} className="todo warn-line">
-            ⚠ {w.name} {dayLabel(w.date, false)}: {w.text}
+            <TriangleAlert size={16} aria-hidden className="icon" /> {w.name}{' '}
+            {dayLabel(w.date, false)}: {w.text}
           </p>
         ))}
       </section>
 
       <section>
-        <h3>고객 ({customers.length})</h3>
-        <button className="primary block" onClick={onNewCustomer}>
-          + 새 고객
-        </button>
-        <ul className="customer-list">
-          {customers.map((c) => (
-            <li key={c.id}>
-              <button
-                className={selectedCustomer === c.id ? 'link selected' : 'link'}
-                onClick={() => onOpenCustomer(c.id)}
-              >
-                {c.name}
-              </button>
-            </li>
-          ))}
-        </ul>
-        {archived.length > 0 && (
-          <>
-            <button className="link small" onClick={() => setShowArchived((v) => !v)}>
-              보관한 고객 {archived.length}명 {showArchived ? '숨기기' : '보기'}
-            </button>
-            {showArchived && (
-              <ul className="customer-list archived">
-                {archived.map((c) => (
-                  <li key={c.id}>
-                    <button className="link" onClick={() => onOpenCustomer(c.id)}>
-                      {c.name}
-                    </button>
-                  </li>
-                ))}
-              </ul>
-            )}
-          </>
-        )}
-      </section>
-
-      <section>
-        <h3>최근 바꾼 것</h3>
+        <h3>
+          <History size={20} aria-hidden className="icon" /> 최근 바꾼 것
+        </h3>
         {recent.length === 0 ? (
           <p className="muted">아직 없어요.</p>
         ) : (

@@ -4,6 +4,7 @@ export type EngineErrorCode =
   | 'NON_INTEGER'
   | 'NEGATIVE_VALUE'
   | 'NO_STORE_PRICE'
+  | 'NO_PLAN_PRICE'
   | 'MISSING_MOVE_TO'
   | 'INVALID_ROUNDING_UNIT';
 

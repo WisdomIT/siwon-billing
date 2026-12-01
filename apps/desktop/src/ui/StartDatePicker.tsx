@@ -2,6 +2,8 @@ import { getSetting, type DbState } from '@siwon/commands';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { dayLabel, defaultStartKey, startOptions, type StartKey } from '../lib/format';
+import { DateField } from './DateField';
+import { Notice } from './Notice';
 
 /** 처음 고를 시작일: 마감 시각 전이면 오늘, 지나면 내일 */
 export function defaultStartDate(state: DbState): string {
@@ -49,19 +51,12 @@ export function StartDatePicker({ value, onChange, label = '언제부터 바뀌�
           onChange={() => setCustom(true)}
         />
         날짜 직접 고르기
-        {selected === 'custom' && (
-          <input
-            type="date"
-            value={value}
-            onChange={(e) => e.target.value && onChange(e.target.value)}
-            aria-label="시작 날짜"
-          />
-        )}
+        {selected === 'custom' && <DateField value={value} onChange={onChange} label="시작 날짜" />}
       </label>
       {value < today && (
-        <p className="warn">
-          ⚠ {dayLabel(value)}은(는) 이미 지난 날짜예요. 지난 배달 내역이 바뀔 수 있어요.
-        </p>
+        <Notice>
+          {dayLabel(value)}은(는) 이미 지난 날짜예요. 지난 배달 내역이 바뀔 수 있어요.
+        </Notice>
       )}
     </fieldset>
   );

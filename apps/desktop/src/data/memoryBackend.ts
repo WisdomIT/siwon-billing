@@ -34,19 +34,23 @@ function seed(): void {
       origin: 'import',
       summary: '예시 데이터',
       commands: [
-        { type: 'price.addStoreVersion', effectiveFrom: '2000-01-01', unitPrice: 4000 },
+        { type: 'plan.create', name: '가정 주3회', unitPrice: 4000, effectiveFrom: '2000-01-01' },
+        { type: 'plan.create', name: '가정 주2회', unitPrice: 4500, effectiveFrom: '2000-01-01' },
+        { type: 'plan.create', name: '회사 주3회', unitPrice: 6000, effectiveFrom: '2000-01-01' },
         {
           type: 'customer.create',
           customerType: 'household',
           name: '김씨네',
           phone: '010-0000-0001',
           initialPattern: { effectiveFrom: '2026-03-01', quantities: { mon: 1, wed: 1, fri: 1 } },
+          initialPrice: { mode: 'plan', planId: 1 },
         },
         {
           type: 'customer.create',
           customerType: 'household',
           name: '박씨네',
           initialPattern: { effectiveFrom: '2026-03-01', quantities: { tue: 1, thu: 1 } },
+          initialPrice: { mode: 'plan', planId: 2 },
         },
         {
           type: 'customer.create',
@@ -56,7 +60,7 @@ function seed(): void {
             effectiveFrom: '2026-11-01',
             quantities: { mon: 30, wed: 30, fri: 20 },
           },
-          initialPrice: { mode: 'fixed', unitPrice: 6000 },
+          initialPrice: { mode: 'plan', planId: 3 },
         },
       ],
     },

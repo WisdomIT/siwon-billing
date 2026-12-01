@@ -24,7 +24,8 @@ export function Modal({ title, onClose, children, actions, wide }: Props) {
     );
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') {
+      // 날짜 달력이 열려 있으면 그것부터 닫는다(창은 그대로)
+      if (e.key === 'Escape' && !document.querySelector('[data-popover-open]')) {
         e.stopPropagation();
         closeRef.current();
       }

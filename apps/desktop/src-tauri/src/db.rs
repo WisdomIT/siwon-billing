@@ -11,7 +11,10 @@ use serde_json::{Map, Value};
 use std::path::{Path, PathBuf};
 
 /// 순번 마이그레이션. 앞으로만 간다(forward-only).
-pub const MIGRATIONS: &[(i64, &str)] = &[(1, include_str!("../migrations/0001_init.sql"))];
+pub const MIGRATIONS: &[(i64, &str)] = &[
+    (1, include_str!("../migrations/0001_init.sql")),
+    (2, include_str!("../migrations/0002_price_plans.sql")),
+];
 
 pub struct TableDef {
     pub name: &'static str,
@@ -87,6 +90,24 @@ pub const TABLES: &[TableDef] = &[
             "customer_id",
             "effective_from",
             "mode",
+            "unit_price",
+            "plan_id",
+            "created_seq",
+            "created_at",
+        ],
+    },
+    TableDef {
+        name: "price_plans",
+        pk: &["id"],
+        columns: &["id", "name", "sort_order", "archived_at", "created_at"],
+    },
+    TableDef {
+        name: "price_plan_versions",
+        pk: &["id"],
+        columns: &[
+            "id",
+            "plan_id",
+            "effective_from",
             "unit_price",
             "created_seq",
             "created_at",
@@ -946,12 +967,17 @@ mod tests {
     #[test]
     fn existing_db_is_backed_up_before_migration_and_failed_step_rolls_back() {
         let mut conn = fresh();
-        let v1 = MIGRATIONS[0];
-        // 정상: 이미 쓰던 DB(스키마 1)에 2번이 추가되면 먼저 백업
+        let l = latest_schema_version();
+        let with = |extra: &[(i64, &'static str)]| {
+            let mut v = MIGRATIONS.to_vec();
+            v.extend_from_slice(extra);
+            v
+        };
+        // 정상: 이미 쓰던 DB에 새 마이그레이션이 추가되면 먼저 백업
         let mut backed_up = 0;
         migrate_with(
             &mut conn,
-            &[v1, (2, "CREATE TABLE extra (x INTEGER);")],
+            &with(&[(l + 1, "CREATE TABLE extra (x INTEGER);")]),
             "0.3.0",
             |_| {
                 backed_up += 1;
@@ -960,25 +986,24 @@ mod tests {
         )
         .unwrap();
         assert_eq!(backed_up, 1);
-        assert_eq!(schema_version(&conn).unwrap(), 2);
+        assert_eq!(schema_version(&conn).unwrap(), l + 1);
 
-        // 실패: 3번이 중간에 실패하면 그 단계 전체가 롤백되고 스키마 버전은 그대로
+        // 실패: 다음 단계가 중간에 실패하면 그 단계 전체가 롤백되고 스키마 버전은 그대로
         let err = migrate_with(
             &mut conn,
-            &[
-                v1,
-                (2, ""),
+            &with(&[
+                (l + 1, ""),
                 (
-                    3,
+                    l + 2,
                     "CREATE TABLE extra3 (x INTEGER); SELECT * FROM no_such_table;",
                 ),
-            ],
+            ]),
             "0.4.0",
             |_| Ok(PathBuf::from("backup.db")),
         )
         .unwrap_err();
         assert_eq!(err.code, "MIGRATION_FAILED");
-        assert_eq!(schema_version(&conn).unwrap(), 2);
+        assert_eq!(schema_version(&conn).unwrap(), l + 1);
         let has_extra3: bool = conn
             .query_row(
                 "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name='extra3')",
@@ -991,12 +1016,39 @@ mod tests {
         // 백업이 실패하면 마이그레이션하지 않는다
         let err = migrate_with(
             &mut conn,
-            &[v1, (2, ""), (3, "CREATE TABLE extra3 (x);")],
+            &with(&[(l + 1, ""), (l + 2, "CREATE TABLE extra3 (x);")]),
             "0.4.0",
             |_| Err(AppError::new("BACKUP_FAILED", MSG_BACKUP, "disk full")),
         )
         .unwrap_err();
         assert_eq!(err.code, "BACKUP_FAILED");
-        assert_eq!(schema_version(&conn).unwrap(), 2);
+        assert_eq!(schema_version(&conn).unwrap(), l + 1);
+    }
+
+    #[test]
+    fn migration_0002_keeps_existing_customer_prices() {
+        // 0001까지만 적용된 DB에 고객 단가가 있을 때 0002가 그대로 옮기는지
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate_with(&mut conn, &MIGRATIONS[..1], "0.1.1", |_| unreachable!()).unwrap();
+        // 옛 스키마이므로 SQL로 직접 넣는다
+        conn.execute_batch(
+            "INSERT INTO customers (id, type, name, unit_label, created_at)
+               VALUES (1, 'household', '김씨네', '회', '2026-12-01T10:00:00+09:00');
+             INSERT INTO customer_price_versions
+               (id, customer_id, effective_from, mode, unit_price, created_seq, created_at)
+               VALUES (1, 1, '2026-01-01', 'fixed', 3500, 1, '2026-12-01T10:00:00+09:00');",
+        )
+        .unwrap();
+        let mut backed_up = false;
+        migrate(&mut conn, "0.2.0", |_| {
+            backed_up = true;
+            Ok(PathBuf::from("backup.db"))
+        })
+        .unwrap();
+        assert!(backed_up);
+        let state = load_state(&conn).unwrap();
+        assert_eq!(state["customer_price_versions"][0]["unit_price"], 3500);
+        assert_eq!(state["customer_price_versions"][0]["plan_id"], Value::Null);
     }
 }

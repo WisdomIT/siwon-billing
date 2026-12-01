@@ -63,3 +63,8 @@ export function patternText(q: Quantities, type: CustomerType, unitLabel: string
   );
   return parts.length ? parts.join(' · ') : '배달 없음';
 }
+
+/** 주 몇 회 배달하는지 (수량이 있는 요일 수) */
+export function weeklyCount(q: Quantities): number {
+  return WEEKDAYS.filter((w) => (q[w] ?? 0) > 0).length;
+}

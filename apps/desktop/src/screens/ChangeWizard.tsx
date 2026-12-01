@@ -1,6 +1,7 @@
 /**
  * 변경 마법사 (UX.md): 무엇을 → 어떻게 → 언제부터 → 미리보기 → 적용.
  * "앞으로 계속" 바뀌는 것만 다룬다. 하루만 바꾸는 건 월 표에서.
+ * 요일을 바꿔 주 횟수가 달라지면 "기준 가격도 바꿀까요?"를 반드시 묻는다(BILLING_LOGIC §4 기준 가격).
  */
 import {
   computeMonth,
@@ -14,12 +15,14 @@ import { dates, resolveVersion } from '@siwon/engine';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
-import { priceOn } from '../lib/prices';
 import { quantityText } from '../lib/cells';
 import { WEEKDAYS, WEEKDAY_KO, dayLabel, monthLabel, won } from '../lib/format';
+import { activePlans, customerPriceLabel } from '../lib/prices';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
-import { PatternEditor, patternText } from '../ui/PatternEditor';
+import { Notice } from '../ui/Notice';
+import { PatternEditor, patternText, weeklyCount } from '../ui/PatternEditor';
+import { choiceLabel, choiceToInput, PricePicker, type PriceChoice } from '../ui/PricePicker';
 import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
 
 type What = 'pattern' | 'price';
@@ -46,6 +49,24 @@ function monthSummary(state: DbState, c: CustomerRow, month: string): string {
   }
 }
 
+/** 이름에 "주N회"가 들어 있고 고객 종류(가정/회사)도 맞는 기준 가격을 먼저 골라 둔다 */
+function suggestPlan(state: DbState, c: CustomerRow, count: number): PriceChoice | null {
+  const plans = activePlans(state);
+  const kindWord = c.type === 'company' ? '회사' : '가정';
+  const hit =
+    plans.find(
+      (p) => p.name.replace(/\s/g, '').includes(`주${count}회`) && p.name.includes(kindWord),
+    ) ?? plans.find((p) => p.name.replace(/\s/g, '').includes(`주${count}회`));
+  return hit ? { kind: 'plan', planId: hit.id } : null;
+}
+
+function currentChoice(state: DbState, customerId: number, date: string): PriceChoice | null {
+  const v = resolveVersion(customerRules(state, customerId).priceVersions, date);
+  if (v?.mode === 'plan') return { kind: 'plan', planId: v.planId };
+  if (v?.mode === 'fixed') return { kind: 'fixed', price: String(v.unitPrice) };
+  return state.store_price_versions.length ? { kind: 'inherit' } : null;
+}
+
 export function ChangeWizard({
   customer,
   onClose,
@@ -58,45 +79,63 @@ export function ChangeWizard({
   const today = localClock().today;
   const rules = customerRules(state, customer.id);
   const currentPattern = resolveVersion(rules.patternVersions, today)?.quantities ?? {};
-  const currentPrice = resolveVersion(rules.priceVersions, today);
   const [what, setWhat] = useState<What>('pattern');
   const [pattern, setPattern] = useState<Quantities>({ ...currentPattern });
-  const [ownPrice, setOwnPrice] = useState(currentPrice?.mode === 'fixed');
-  const [price, setPrice] = useState(
-    currentPrice?.mode === 'fixed' ? String(currentPrice.unitPrice) : '',
-  );
   const [start, setStart] = useState(() => defaultStartDate(state));
+  const [price, setPrice] = useState<PriceChoice | null>(() =>
+    currentChoice(state, customer.id, today),
+  );
+  /** 주 횟수가 바뀔 때 가격도 바꿀지: null = 아직 안 고름 */
+  const [alsoPrice, setAlsoPrice] = useState<'keep' | 'change' | null>(null);
+  const [newPrice, setNewPrice] = useState<PriceChoice | null>(null);
 
-  const storePrice = priceOn(state, start);
+  const beforeCount = weeklyCount(currentPattern);
+  const afterCount = weeklyCount(pattern);
+  const countChanged = what === 'pattern' && afterCount !== beforeCount && afterCount > 0;
+  const currentPriceText = customerPriceLabel(state, customer.id, start).label;
 
-  const cmd: Command =
-    what === 'pattern'
-      ? {
-          type: 'pattern.addVersion',
-          customerId: customer.id,
-          effectiveFrom: start,
-          quantities: pattern,
+  const commands: Command[] = [];
+  let summary = '';
+  let ready = true;
+  if (what === 'pattern') {
+    commands.push({
+      type: 'pattern.addVersion',
+      customerId: customer.id,
+      effectiveFrom: start,
+      quantities: pattern,
+    });
+    summary = `${customer.name} ${dayLabel(start, false)}부터 ${patternText(pattern, customer.type, customer.unit_label)}`;
+    if (countChanged) {
+      if (alsoPrice === null) ready = false;
+      if (alsoPrice === 'change') {
+        const input = choiceToInput(newPrice);
+        if (!input || !newPrice) ready = false;
+        else {
+          commands.push({
+            type: 'price.addCustomerVersion',
+            customerId: customer.id,
+            effectiveFrom: start,
+            ...input,
+          });
+          summary += `, ${choiceLabel(state, newPrice)}`;
         }
-      : ownPrice
-        ? {
-            type: 'price.addCustomerVersion',
-            customerId: customer.id,
-            effectiveFrom: start,
-            mode: 'fixed',
-            unitPrice: Number(price),
-          }
-        : {
-            type: 'price.addCustomerVersion',
-            customerId: customer.id,
-            effectiveFrom: start,
-            mode: 'inherit',
-          };
-  const summary =
-    what === 'pattern'
-      ? `${customer.name} ${dayLabel(start, false)}부터 ${patternText(pattern, customer.type, customer.unit_label)}`
-      : `${customer.name} ${dayLabel(start, false)}부터 단가 ${ownPrice ? won(Number(price)) : '가게 기본'}`;
-  const ready = what === 'pattern' || !ownPrice || price.trim() !== '';
-  const result = ready ? preview([cmd], summary) : null;
+      }
+    }
+  } else {
+    const input = choiceToInput(price);
+    if (!input || !price) ready = false;
+    else {
+      commands.push({
+        type: 'price.addCustomerVersion',
+        customerId: customer.id,
+        effectiveFrom: start,
+        ...input,
+      });
+      summary = `${customer.name} ${dayLabel(start, false)}부터 ${choiceLabel(state, price)}`;
+    }
+  }
+
+  const result = ready ? preview(commands, summary) : null;
   const after = result && 'prepared' in result ? result.prepared.nextState : null;
 
   // 시작일이 있는 주 (월~일)
@@ -105,7 +144,7 @@ export function ChangeWizard({
   const month = dates.monthOf(start);
 
   const submit = async () => {
-    if (ready && (await apply([cmd], summary))) onClose();
+    if (ready && (await apply(commands, summary))) onClose();
   };
 
   return (
@@ -133,7 +172,7 @@ export function ChangeWizard({
         </label>
         <label className="choice">
           <input type="radio" checked={what === 'price'} onChange={() => setWhat('price')} />
-          가격
+          기준 가격
         </label>
       </fieldset>
 
@@ -142,37 +181,74 @@ export function ChangeWizard({
         {what === 'pattern' ? (
           <>
             <p className="muted small">
-              지금: {patternText(currentPattern, customer.type, customer.unit_label)}
+              지금: {patternText(currentPattern, customer.type, customer.unit_label)} (주{' '}
+              {beforeCount}회)
             </p>
             <PatternEditor
               type={customer.type}
               unitLabel={customer.unit_label}
               value={pattern}
-              onChange={setPattern}
+              onChange={(q) => {
+                setPattern(q);
+                // 횟수가 다시 바뀌면 가격 질문을 새로 받는다
+                if (weeklyCount(q) !== afterCount) {
+                  setAlsoPrice(null);
+                  setNewPrice(suggestPlan(state, customer, weeklyCount(q)));
+                }
+              }}
             />
+            {countChanged && (
+              <div className="ask-box">
+                <p>
+                  <strong>
+                    주 {beforeCount}회 → 주 {afterCount}회로 바뀌어요. 기준 가격도 바꿀까요?
+                  </strong>
+                  <br />
+                  <span className="muted">지금 가격: {currentPriceText}</span>
+                </p>
+                <fieldset className="choices">
+                  <label className="choice">
+                    <input
+                      type="radio"
+                      name="also-price"
+                      checked={alsoPrice === 'keep'}
+                      onChange={() => setAlsoPrice('keep')}
+                    />
+                    가격은 그대로 둘게요
+                  </label>
+                  <label className="choice">
+                    <input
+                      type="radio"
+                      name="also-price"
+                      checked={alsoPrice === 'change'}
+                      onChange={() => setAlsoPrice('change')}
+                    />
+                    가격도 같은 날부터 바꿀게요
+                  </label>
+                </fieldset>
+                {alsoPrice === 'change' && (
+                  <PricePicker
+                    state={state}
+                    date={start}
+                    value={newPrice}
+                    onChange={setNewPrice}
+                    name="wizard-new-price"
+                  />
+                )}
+              </div>
+            )}
           </>
         ) : (
-          <fieldset className="choices">
-            <label className="choice">
-              <input type="radio" checked={!ownPrice} onChange={() => setOwnPrice(false)} />
-              가게 기본 단가 따르기{storePrice !== null && ` (${won(storePrice)})`}
-            </label>
-            <label className="choice">
-              <input type="radio" checked={ownPrice} onChange={() => setOwnPrice(true)} />이 고객만
-              따로
-              {ownPrice && (
-                <input
-                  type="number"
-                  min={0}
-                  inputMode="numeric"
-                  value={price}
-                  placeholder="원"
-                  aria-label="새 단가"
-                  onChange={(e) => setPrice(e.target.value)}
-                />
-              )}
-            </label>
-          </fieldset>
+          <>
+            <p className="muted small">지금: {currentPriceText}</p>
+            <PricePicker
+              state={state}
+              date={start}
+              value={price}
+              onChange={setPrice}
+              name="wizard-price"
+            />
+          </>
         )}
       </div>
 
@@ -181,7 +257,7 @@ export function ChangeWizard({
       <div className="preview-box">
         <strong>4. 미리보기</strong>
         {result && 'message' in result ? (
-          <p className="warn">{result.message}</p>
+          <Notice>{result.message}</Notice>
         ) : after ? (
           <>
             <table className="week-preview">
@@ -215,8 +291,10 @@ export function ChangeWizard({
               <strong>{monthSummary(after, customer, month)}</strong>
             </p>
           </>
+        ) : countChanged && alsoPrice === null ? (
+          <p className="muted">위에서 기준 가격을 어떻게 할지 골라 주세요.</p>
         ) : (
-          <p className="muted">단가를 넣으면 미리보기가 보여요.</p>
+          <p className="muted">가격을 고르면 미리보기가 보여요.</p>
         )}
       </div>
     </Modal>

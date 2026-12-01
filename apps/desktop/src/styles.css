@@ -61,11 +61,28 @@ h3 {
   background: #fff4e0;
   border-radius: 8px;
   padding: 8px 12px;
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+}
+
+.warn .icon {
+  flex-shrink: 0;
+  margin-top: 3px;
+}
+
+h3 .icon,
+.warn-line .icon {
+  vertical-align: -3px;
 }
 
 button {
   font: inherit;
   font-size: 1rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
   padding: 10px 18px;
   border-radius: 10px;
   border: 1px solid #c8ccd0;
@@ -94,6 +111,7 @@ button:disabled {
 }
 
 button.link {
+  display: inline;
   border: 0;
   background: none;
   padding: 4px 6px;
@@ -825,4 +843,233 @@ fieldset.choices legend {
 
 .setup {
   margin-top: 24px;
+}
+
+/* ── 아이콘 버튼·도구 줄 ── */
+button.icon-btn {
+  padding: 8px;
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 14px;
+}
+
+.push-right {
+  margin-left: auto;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  border: 1px solid #c8ccd0;
+  border-radius: 10px;
+  padding: 0 12px;
+  background: #fff;
+  min-width: 280px;
+}
+
+.search input {
+  border: 0;
+  padding: 10px 0;
+  flex: 1;
+  outline: none;
+}
+
+.search:focus-within {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+
+.segmented {
+  display: inline-flex;
+  border: 1px solid #c8ccd0;
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.segmented button {
+  border: 0;
+  border-radius: 0;
+  border-right: 1px solid #c8ccd0;
+  padding: 9px 14px;
+}
+
+.segmented button:last-child {
+  border-right: 0;
+}
+
+.segmented button.on {
+  background: var(--brand);
+  color: #fff;
+  font-weight: 700;
+}
+
+.segmented button.on:hover:not(:disabled) {
+  background: var(--brand-dark);
+}
+
+.page.wide {
+  max-width: none;
+}
+
+.page-head .primary {
+  margin-left: auto;
+}
+
+/* ── 목록 표 (고객 관리·기준 가격) ── */
+.list-table {
+  width: 100%;
+  border-collapse: collapse;
+  background: #fff;
+}
+
+.list-table th,
+.list-table td {
+  border-bottom: 1px solid var(--line);
+  padding: 10px 12px;
+  text-align: left;
+  vertical-align: middle;
+}
+
+.list-table thead th {
+  background: #f6f7f4;
+  font-size: 0.92rem;
+  position: sticky;
+  top: 0;
+}
+
+.list-table .num {
+  text-align: right;
+}
+
+.list-table .nowrap {
+  white-space: nowrap;
+}
+
+.list-table .ellipsis {
+  max-width: 240px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.list-table tr.clickable {
+  cursor: pointer;
+}
+
+.list-table tr.clickable:hover td {
+  background: var(--brand-soft);
+}
+
+.list-table.plans {
+  max-width: 760px;
+  margin-bottom: 8px;
+}
+
+.row-actions {
+  display: flex;
+  gap: 8px;
+  justify-content: flex-end;
+}
+
+.row-actions button {
+  padding: 6px 12px;
+  font-size: 0.92rem;
+}
+
+.empty-row {
+  text-align: center;
+  padding: 28px 0;
+}
+
+/* ── 월 표 범례: 가로 스크롤 영역 밖 ── */
+.month-view .legend {
+  margin-top: 14px;
+}
+
+/* ── 첫 실행 기준 가격 줄 ── */
+.plan-rows {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 560px;
+  align-items: flex-start;
+}
+
+.plan-row {
+  display: grid;
+  grid-template-columns: 1fr 160px 44px;
+  gap: 8px;
+  width: 100%;
+}
+
+/* ── 마법사: 기준 가격도 바꿀까요? ── */
+.ask-box {
+  margin-top: 14px;
+  padding: 14px 16px;
+  border: 2px solid var(--brand);
+  border-radius: 12px;
+  background: var(--brand-soft);
+}
+
+.ask-box p {
+  margin: 0 0 6px;
+}
+
+.ask-box fieldset.choices {
+  margin: 8px 0;
+}
+
+/* ── 날짜 고르기 (react-day-picker) ── */
+.date-field {
+  gap: 8px;
+  padding: 9px 14px;
+  font-weight: 600;
+}
+
+.date-pop {
+  position: fixed;
+  z-index: 70;
+  background: #fff;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.2);
+  padding: 8px 12px;
+}
+
+.date-pop .rdp-root {
+  --rdp-accent-color: var(--brand);
+  --rdp-accent-background-color: var(--brand-tint);
+  --rdp-day-height: 44px;
+  --rdp-day-width: 44px;
+  font-size: 1rem;
+}
+
+.date-pop .rdp-day_button {
+  padding: 0;
+}
+
+/* 달력 안 버튼은 앱 공통 버튼 모양을 쓰지 않는다 */
+.date-pop button {
+  border: 0;
+  background: none;
+  padding: 0;
+  border-radius: 999px;
+}
+
+.date-pop button:hover:not(:disabled) {
+  background: var(--brand-tint);
+}
+
+.date-pop .rdp-selected .rdp-day_button,
+.date-pop .rdp-selected .rdp-day_button:hover {
+  background: var(--brand);
+  color: #fff;
 }

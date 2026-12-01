@@ -13,11 +13,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { X } from 'lucide-react';
 import { toBackendError } from '../data/backend';
 import { dataStore } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { impactLines, lockedDaysText } from '../lib/impact';
 import { Modal } from './Modal';
+import { Notice } from './Notice';
 
 export interface ApplyOptions {
   /** 바뀌는 내용이 없어도 확인 창을 띄움 (되돌릴 수 없는 일 등) */
@@ -237,7 +239,7 @@ export function ApplyProvider({ children }: { children: ReactNode }) {
             </button>
           )}
           <button className="toast-close" aria-label="닫기" onClick={() => setToast(null)}>
-            ✕
+            <X size={18} aria-hidden />
           </button>
         </div>
       )}
@@ -283,19 +285,17 @@ function ConfirmDialog({
         <p>배달 내역과 금액은 바뀌지 않아요.</p>
       )}
       {prepared.requires.retroactive && (
-        <p className="warn">
-          ⚠ 이미 지난 날짜({locked})의 배달 내역이 바뀝니다. 맞는지 한 번 더 확인해 주세요.
-        </p>
+        <Notice>
+          이미 지난 날짜({locked})의 배달 내역이 바뀝니다. 맞는지 한 번 더 확인해 주세요.
+        </Notice>
       )}
       {prepared.requires.issuedMonth && (
-        <p className="warn">
-          ⚠ 이미 청구서를 발행한 달이 바뀝니다. 적용한 뒤 청구서를 다시 발행하거나 다음 달에 정정해
+        <Notice>
+          이미 청구서를 발행한 달이 바뀝니다. 적용한 뒤 청구서를 다시 발행하거나 다음 달에 정정해
           주세요.
-        </p>
+        </Notice>
       )}
-      {prepared.requires.moneyRecords && (
-        <p className="warn">⚠ 청구서 발행이나 입금 기록을 되돌립니다.</p>
-      )}
+      {prepared.requires.moneyRecords && <Notice>청구서 발행이나 입금 기록을 되돌립니다.</Notice>}
     </Modal>
   );
 }

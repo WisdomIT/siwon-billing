@@ -7,7 +7,8 @@ import type { CustomerType, Origin, ReceiptStyle } from './schema';
 
 export type Quantities = Partial<Record<Weekday, number>>;
 
-export type CustomerPriceInput = { mode: 'inherit' } | { mode: 'fixed'; unitPrice: number };
+export type CustomerPriceInput =
+  { mode: 'inherit' } | { mode: 'plan'; planId: number } | { mode: 'fixed'; unitPrice: number };
 
 export interface CustomerFields {
   name: string;
@@ -56,6 +57,20 @@ export type Command =
       effectiveFrom: YMD;
       id?: number;
     } & CustomerPriceInput)
+  | {
+      type: 'plan.create';
+      name: string;
+      unitPrice: number;
+      /** 첫 가격이 적용되는 날 (처음 설정은 '2000-01-01') */
+      effectiveFrom: YMD;
+      sortOrder?: number;
+      id?: number;
+      versionId?: number;
+    }
+  | { type: 'plan.update'; id: number; changes: { name?: string; sortOrder?: number } }
+  | { type: 'plan.addVersion'; planId: number; effectiveFrom: YMD; unitPrice: number; id?: number }
+  | { type: 'plan.archive'; id: number }
+  | { type: 'plan.restore'; id: number }
   | {
       type: 'storeDay.set';
       date: YMD;

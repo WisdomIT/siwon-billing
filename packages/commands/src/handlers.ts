@@ -12,8 +12,17 @@ import {
 } from '@siwon/engine';
 import { computeMonth, getSetting, invoiceRecords, paymentRecords } from './bridge';
 import { CommandError } from './errors';
+import { formatBizNo, formatPhone } from './phone';
 import { findRow, nextId, put, remove, type Mutation } from './mutation';
-import type { CustomerRow, DbState, InvoiceRow, PatternVersionRow, ReceiptStyle } from './schema';
+import type {
+  CustomerPriceVersionRow,
+  CustomerRow,
+  DbState,
+  InvoiceRow,
+  PatternVersionRow,
+  PricePlanRow,
+  ReceiptStyle,
+} from './schema';
 import type { Clock, Command, CustomerFields, Quantities, SettingKey } from './types';
 import { getCustomer, int, oneOf, optionalText, pickId, requiredText, ym, ymd } from './validate';
 
@@ -53,9 +62,10 @@ function customerFields(c: Partial<CustomerFields>, base: CustomerFields): Custo
   return {
     name: c.name === undefined ? base.name : requiredText(c.name, '고객 이름', 100),
     unitLabel: c.unitLabel === undefined ? base.unitLabel : requiredText(c.unitLabel, '단위', 10),
-    phone: c.phone === undefined ? base.phone : optionalText(c.phone, '전화번호', 50),
+    phone: c.phone === undefined ? base.phone : phoneOrNull(optionalText(c.phone, '전화번호', 50)),
     address: c.address === undefined ? base.address : optionalText(c.address, '주소', 300),
-    bizNo: c.bizNo === undefined ? base.bizNo : optionalText(c.bizNo, '사업자번호', 30),
+    bizNo:
+      c.bizNo === undefined ? base.bizNo : bizNoOrNull(optionalText(c.bizNo, '사업자번호', 30)),
     contactName:
       c.contactName === undefined ? base.contactName : optionalText(c.contactName, '담당자', 50),
     receiptStyle:
@@ -103,6 +113,45 @@ function fieldsOf(c: CustomerRow): CustomerFields {
     memo: c.memo,
     sortOrder: c.sort_order,
   };
+}
+
+const phoneOrNull = (v: string | null) => (v === null ? null : formatPhone(v) || null);
+const bizNoOrNull = (v: string | null) => (v === null ? null : formatBizNo(v) || null);
+
+/** 고객 단가 행의 mode·단가·기준 가격 (기준 가격은 있어야 하고 보관되지 않아야 한다) */
+function customerPriceFields(
+  state: DbState,
+  input: { mode: unknown; unitPrice?: unknown; planId?: unknown },
+): Pick<CustomerPriceVersionRow, 'mode' | 'unit_price' | 'plan_id'> {
+  const mode = oneOf(input.mode, ['inherit', 'plan', 'fixed'] as const, '단가 방식');
+  if (mode === 'fixed') return { mode, unit_price: price(input.unitPrice), plan_id: null };
+  if (mode === 'plan') {
+    const plan = state.price_plans.find((p) => p.id === input.planId);
+    if (!plan)
+      throw new CommandError('NOT_FOUND', '기준 가격을 골라 주세요.', String(input.planId));
+    if (plan.archived_at) {
+      throw new CommandError(
+        'ARCHIVED',
+        `'${plan.name}'은(는) 더 쓰지 않는 기준 가격이에요. 다른 기준 가격을 골라 주세요.`,
+      );
+    }
+    return { mode, unit_price: null, plan_id: plan.id };
+  }
+  return { mode, unit_price: null, plan_id: null };
+}
+
+function getPlan(state: DbState, id: unknown): PricePlanRow {
+  const p = state.price_plans.find((r) => r.id === id);
+  if (!p) throw new CommandError('NOT_FOUND', '기준 가격을 찾지 못했어요.', String(id));
+  return p;
+}
+
+function planName(state: DbState, name: unknown, exceptId?: number): string {
+  const n = requiredText(name, '기준 가격 이름', 30);
+  if (state.price_plans.some((p) => p.id !== exceptId && !p.archived_at && p.name === n)) {
+    throw new CommandError('CONFLICT', `'${n}' 기준 가격이 이미 있어요. 다른 이름을 써 주세요.`);
+  }
+  return n;
 }
 
 function price(value: unknown): number {
@@ -203,7 +252,7 @@ function settingValue(key: SettingKey, value: unknown): string {
     case 'store_name':
       return requiredText(v, '가게 이름', 50);
     case 'store_phone':
-      return optionalText(v, '가게 전화번호', 50) ?? '';
+      return formatPhone(optionalText(v, '가게 전화번호', 50) ?? '');
     case 'same_day_cutoff':
       if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(v)) {
         throw new CommandError('INVALID_INPUT', '마감 시각은 09:00처럼 적어 주세요.', v);
@@ -272,9 +321,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             id: priceVersionId,
             customer_id: id,
             effective_from: effectiveFrom,
-            mode: oneOf(cmd.initialPrice.mode, ['inherit', 'fixed'] as const, '단가 방식'),
-            unit_price:
-              cmd.initialPrice.mode === 'fixed' ? price(cmd.initialPrice.unitPrice) : null,
+            ...customerPriceFields(state, cmd.initialPrice),
             created_seq: ctx.seq,
             created_at: now,
           }),
@@ -392,7 +439,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
 
     case 'price.addCustomerVersion': {
       const c = getCustomer(state, cmd.customerId);
-      const mode = oneOf(cmd.mode, ['inherit', 'fixed'] as const, '단가 방식');
+      const fields = customerPriceFields(state, cmd);
       const id = pickId(
         cmd.id,
         state.customer_price_versions,
@@ -405,12 +452,96 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             id,
             customer_id: c.id,
             effective_from: ymd(cmd.effectiveFrom, '바뀌는'),
-            mode,
-            unit_price: cmd.mode === 'fixed' ? price(cmd.unitPrice) : null,
+            ...fields,
             created_seq: ctx.seq,
             created_at: now,
           }),
         ],
+      };
+    }
+
+    case 'plan.create': {
+      const id = pickId(cmd.id, state.price_plans, nextId(state, 'price_plans'));
+      const versionId = pickId(
+        cmd.versionId,
+        state.price_plan_versions,
+        nextId(state, 'price_plan_versions'),
+      );
+      const sortOrder =
+        cmd.sortOrder === undefined
+          ? state.price_plans.reduce((m, p) => Math.max(m, p.sort_order), 0) + 1
+          : int(cmd.sortOrder, '순서');
+      return {
+        resolved: { ...cmd, id, versionId },
+        mutations: [
+          put(state, 'price_plans', {
+            id,
+            name: planName(state, cmd.name),
+            sort_order: sortOrder,
+            archived_at: null,
+            created_at: now,
+          }),
+          put(state, 'price_plan_versions', {
+            id: versionId,
+            plan_id: id,
+            effective_from: ymd(cmd.effectiveFrom, '가격이 시작되는'),
+            unit_price: price(cmd.unitPrice),
+            created_seq: ctx.seq,
+            created_at: now,
+          }),
+        ],
+      };
+    }
+
+    case 'plan.update': {
+      const p = getPlan(state, cmd.id);
+      const ch = cmd.changes ?? {};
+      return {
+        resolved: cmd,
+        mutations: [
+          put(state, 'price_plans', {
+            ...p,
+            name: ch.name === undefined ? p.name : planName(state, ch.name, p.id),
+            sort_order: ch.sortOrder === undefined ? p.sort_order : int(ch.sortOrder, '순서'),
+          }),
+        ],
+      };
+    }
+
+    case 'plan.addVersion': {
+      const p = getPlan(state, cmd.planId);
+      const id = pickId(cmd.id, state.price_plan_versions, nextId(state, 'price_plan_versions'));
+      return {
+        resolved: { ...cmd, id },
+        mutations: [
+          put(state, 'price_plan_versions', {
+            id,
+            plan_id: p.id,
+            effective_from: ymd(cmd.effectiveFrom, '바뀌는'),
+            unit_price: price(cmd.unitPrice),
+            created_seq: ctx.seq,
+            created_at: now,
+          }),
+        ],
+      };
+    }
+
+    case 'plan.archive':
+    case 'plan.restore': {
+      const p = getPlan(state, cmd.id);
+      const archive = cmd.type === 'plan.archive';
+      if (archive === (p.archived_at !== null)) {
+        throw new CommandError(
+          'CONFLICT',
+          archive
+            ? `'${p.name}'은(는) 이미 쓰지 않는 기준 가격이에요.`
+            : `'${p.name}'은(는) 이미 쓰고 있어요.`,
+        );
+      }
+      if (!archive) planName(state, p.name, p.id); // 같은 이름이 새로 생겼으면 되살리지 않는다
+      return {
+        resolved: cmd,
+        mutations: [put(state, 'price_plans', { ...p, archived_at: archive ? now : null })],
       };
     }
 

@@ -6,6 +6,8 @@ import { useData } from '../data/useData';
 import { impactLines } from '../lib/impact';
 import { dayLabel } from '../lib/format';
 import { useApply } from './apply';
+import { DateField } from './DateField';
+import { Notice } from './Notice';
 import { Modal } from './Modal';
 
 type Mode = 'normal' | 'closed' | 'move';
@@ -91,13 +93,12 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
           <input type="radio" checked={mode === 'move'} onChange={() => setMode('move')} />
           다른 날로 옮겨요
           {mode === 'move' && (
-            <input
-              type="date"
+            <DateField
               value={moveTo}
               min={dates.addDays(date, -14)}
               max={dates.addDays(date, 14)}
-              onChange={(e) => e.target.value && setMoveTo(e.target.value)}
-              aria-label="옮길 날짜"
+              onChange={setMoveTo}
+              label="옮길 날짜"
             />
           )}
         </label>
@@ -121,7 +122,7 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
       <div className="preview-box">
         <strong>미리보기</strong>
         {result && 'message' in result ? (
-          <p className="warn">{result.message}</p>
+          <Notice>{result.message}</Notice>
         ) : lines.length ? (
           <ul className="impact-list">
             {lines.map((l) => (

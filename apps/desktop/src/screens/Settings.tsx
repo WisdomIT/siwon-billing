@@ -1,13 +1,13 @@
-/** 설정: 가게 정보 · 기본 단가 · 마감 시각 · 끝전 · 지난 날짜 보호 · 공휴일 */
-import { getSetting, type SettingKey } from '@siwon/commands';
+/** 설정: 가게 정보 · 기준 가격 · 마감 시각 · 끝전 · 지난 날짜 보호 · 공휴일 · 정보 */
+import { formatPhone, getSetting, type SettingKey } from '@siwon/commands';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
-import { priceOn } from '../lib/prices';
-import { dayLabel, won } from '../lib/format';
+import { dayLabel } from '../lib/format';
 import { useApply } from '../ui/apply';
 import { useUpdate } from '../updater/context';
-import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
+import { DateField } from '../ui/DateField';
+import { PlanSettings } from './PlanSettings';
 
 export function Settings() {
   const state = useData();
@@ -16,20 +16,13 @@ export function Settings() {
   const today = localClock().today;
   const [storeName, setStoreName] = useState(getSetting(state, 'store_name'));
   const [storePhone, setStorePhone] = useState(getSetting(state, 'store_phone'));
-  const [newPrice, setNewPrice] = useState('');
-  const [priceFrom, setPriceFrom] = useState(() => defaultStartDate(state));
   const [year, setYear] = useState(today.slice(0, 4));
   const [holDate, setHolDate] = useState('');
   const [holName, setHolName] = useState('');
 
-  const price = priceOn(state, today);
-
   const set = (key: SettingKey, value: string, summary: string) =>
     apply([{ type: 'settings.update', key, value }], summary);
 
-  const prices = [...state.store_price_versions].sort(
-    (a, b) => b.effective_from.localeCompare(a.effective_from) || b.created_seq - a.created_seq,
-  );
   const holidays = state.holidays
     .filter((h) => h.date.startsWith(year))
     .sort((a, b) => a.date.localeCompare(b.date));
@@ -46,7 +39,11 @@ export function Settings() {
         </label>
         <label>
           전화번호
-          <input value={storePhone} onChange={(e) => setStorePhone(e.target.value)} />
+          <input
+            value={storePhone}
+            inputMode="tel"
+            onChange={(e) => setStorePhone(formatPhone(e.target.value))}
+          />
         </label>
       </div>
       <div className="actions">
@@ -70,55 +67,7 @@ export function Settings() {
         </button>
       </div>
 
-      <h3>가게 기본 단가</h3>
-      <p>
-        지금 <strong>{price === null ? '정해지지 않음' : won(price)}</strong>
-        <span className="muted"> (고객마다 따로 정한 가격은 그대로예요)</span>
-      </p>
-      <ul className="timeline">
-        {prices.map((p) => (
-          <li key={p.id}>
-            <span>
-              {p.effective_from <= '2000-01-01' ? '처음부터' : `${dayLabel(p.effective_from)}부터`}{' '}
-              {won(p.unit_price)}
-            </span>
-          </li>
-        ))}
-      </ul>
-      <div className="form-grid">
-        <label>
-          새 기본 단가 (원)
-          <input
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={newPrice}
-            onChange={(e) => setNewPrice(e.target.value)}
-          />
-        </label>
-      </div>
-      <StartDatePicker value={priceFrom} onChange={setPriceFrom} />
-      <div className="actions">
-        <button
-          className="primary"
-          disabled={newPrice.trim() === ''}
-          onClick={() =>
-            void apply(
-              [
-                {
-                  type: 'price.addStoreVersion',
-                  effectiveFrom: priceFrom,
-                  unitPrice: Number(newPrice),
-                },
-              ],
-              `${dayLabel(priceFrom, false)}부터 기본 단가 ${won(Number(newPrice))}`,
-              { confirm: true },
-            ).then((ok) => ok && setNewPrice(''))
-          }
-        >
-          기본 단가 바꾸기 (미리보기)
-        </button>
-      </div>
+      <PlanSettings />
 
       <h3>일하는 방식</h3>
       <div className="form-grid">
@@ -210,12 +159,7 @@ export function Settings() {
         {holidays.length === 0 && <li className="muted">이 해의 공휴일이 없어요.</li>}
       </ul>
       <div className="inline">
-        <input
-          type="date"
-          value={holDate}
-          onChange={(e) => setHolDate(e.target.value)}
-          aria-label="공휴일 날짜"
-        />
+        <DateField value={holDate} onChange={setHolDate} label="공휴일 날짜" />
         <input
           value={holName}
           placeholder="예: 임시공휴일"

@@ -44,7 +44,11 @@
 | `pattern.correctVersion` | versionId, 새 값 | **입력 실수 정정** 전용. 잠금 검사 대상 |
 | `pattern.removeVersion` | versionId | 정정 전용 |
 | `price.addStoreVersion` | effectiveFrom, unitPrice | |
-| `price.addCustomerVersion` | customerId, effectiveFrom, mode, unitPrice? | |
+| `price.addCustomerVersion` | customerId, effectiveFrom, mode(inherit/plan/fixed), planId?, unitPrice? | 기준 가격 고르기 |
+| `plan.create` | name, unitPrice, effectiveFrom | 기준 가격 + 첫 가격 버전. 이름은 쓰는 것끼리 겹치면 안 됨 |
+| `plan.update` | id, changes{name?, sortOrder?} | |
+| `plan.addVersion` | planId, effectiveFrom, unitPrice | 기준 가격의 가격 변경(그 가격을 고른 고객 모두) |
+| `plan.archive` / `plan.restore` | id | 쓰지 않기: 새로 고를 수 없음, 이미 고른 고객은 그대로 |
 | `storeDay.set` | date, kind, moveTo?, publicNote?, internalMemo? | 있으면 교체 |
 | `storeDay.clear` | date | |
 | `dayOverride.set` | customerId, date, quantity?, unitPrice?, notes | 있으면 교체 |

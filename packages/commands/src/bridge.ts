@@ -52,12 +52,21 @@ export function lockedThroughOf(state: DbState, today: YMD): YMD | null {
 }
 
 export function storeRules(state: DbState): StoreRules {
+  const plans: Record<number, { effectiveFrom: YMD; unitPrice: number; createdSeq: number }[]> = {};
+  for (const r of state.price_plan_versions) {
+    (plans[r.plan_id] ??= []).push({
+      effectiveFrom: r.effective_from,
+      unitPrice: r.unit_price,
+      createdSeq: r.created_seq,
+    });
+  }
   return {
     priceVersions: state.store_price_versions.map((r) => ({
       effectiveFrom: r.effective_from,
       unitPrice: r.unit_price,
       createdSeq: r.created_seq,
     })),
+    plans,
   };
 }
 
@@ -71,16 +80,15 @@ export function customerRules(state: DbState, customerId: number): CustomerRules
     });
   const priceVersions: CustomerPriceVersion[] = state.customer_price_versions
     .filter((r) => r.customer_id === customerId)
-    .map((r) =>
-      r.mode === 'fixed' && r.unit_price !== null
-        ? {
-            effectiveFrom: r.effective_from,
-            createdSeq: r.created_seq,
-            mode: 'fixed',
-            unitPrice: r.unit_price,
-          }
-        : { effectiveFrom: r.effective_from, createdSeq: r.created_seq, mode: 'inherit' },
-    );
+    .map((r): CustomerPriceVersion => {
+      const base = { effectiveFrom: r.effective_from, createdSeq: r.created_seq };
+      if (r.mode === 'fixed' && r.unit_price !== null) {
+        return { ...base, mode: 'fixed', unitPrice: r.unit_price };
+      }
+      if (r.mode === 'plan' && r.plan_id !== null)
+        return { ...base, mode: 'plan', planId: r.plan_id };
+      return { ...base, mode: 'inherit' };
+    });
   return { patternVersions, priceVersions };
 }
 

@@ -46,7 +46,12 @@ const CUSTOMER_TABLES: readonly TableName[] = [
   'day_overrides',
   'adjustments',
 ];
-const STORE_TABLES: readonly TableName[] = ['store_price_versions', 'store_days'];
+const STORE_TABLES: readonly TableName[] = [
+  'store_price_versions',
+  'price_plans',
+  'price_plan_versions',
+  'store_days',
+];
 
 const DATE_FIELDS = ['effective_from', 'date', 'move_to'] as const;
 

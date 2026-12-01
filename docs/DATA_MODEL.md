@@ -71,6 +71,18 @@ CREATE TABLE customer_price_versions (
   CHECK ((mode='fixed') = (unit_price IS NOT NULL))
 );
 
+-- 기준 가격 (0002_price_plans.sql): "가정 주3회" 등 1회(1인분) 가격. 고객이 하나를 고른다
+CREATE TABLE price_plans (
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
+  archived_at TEXT, created_at TEXT NOT NULL
+);
+CREATE TABLE price_plan_versions (
+  id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES price_plans(id),
+  effective_from TEXT NOT NULL, unit_price INTEGER NOT NULL CHECK (unit_price >= 0),
+  created_seq INTEGER NOT NULL, created_at TEXT NOT NULL
+);
+-- customer_price_versions: mode IN ('inherit','plan','fixed'), plan_id (mode='plan'일 때만)
+
 CREATE TABLE holidays (
   date TEXT PRIMARY KEY,
   name TEXT NOT NULL,

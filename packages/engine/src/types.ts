@@ -20,8 +20,16 @@ export interface StorePriceVersion extends Versioned {
   unitPrice: number;
 }
 
+/**
+ * 고객 단가 버전 (BILLING_LOGIC §4)
+ * - inherit: 가게 기본 단가
+ * - plan: 기준 가격(예: "가정 주3회") 중 하나. 기준 가격의 단가 변경을 따라간다
+ * - fixed: 이 고객만 따로 정한 단가
+ */
 export type CustomerPriceVersion =
-  (Versioned & { mode: 'inherit' }) | (Versioned & { mode: 'fixed'; unitPrice: number });
+  | (Versioned & { mode: 'inherit' })
+  | (Versioned & { mode: 'plan'; planId: number })
+  | (Versioned & { mode: 'fixed'; unitPrice: number });
 
 export interface CustomerRules {
   patternVersions: readonly PatternVersion[];
@@ -29,7 +37,10 @@ export interface CustomerRules {
 }
 
 export interface StoreRules {
+  /** 가게 기본 단가 (기준 가격을 고르지 않은 고객) */
   priceVersions: readonly StorePriceVersion[];
+  /** 기준 가격별 단가 버전 (planId → 버전들) */
+  plans?: Readonly<Record<number, readonly StorePriceVersion[]>>;
 }
 
 /** 가게 전체 일정: 그날 예정된 모든 배달을 취소하거나 다른 날로 옮긴다. */

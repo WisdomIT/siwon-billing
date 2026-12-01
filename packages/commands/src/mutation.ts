@@ -90,6 +90,8 @@ export function nextId(
     | 'customers'
     | 'pattern_versions'
     | 'customer_price_versions'
+    | 'price_plans'
+    | 'price_plan_versions'
     | 'adjustments'
     | 'invoices'
     | 'payments',

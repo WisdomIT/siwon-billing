@@ -1,30 +1,47 @@
 /** 고객 상세 (UX.md): 기본 정보 · 배달 요일 이력 · 단가 이력 · [바꾸기] */
-import { customerRules, type CustomerRow } from '@siwon/commands';
+import { customerRules, formatBizNo, formatPhone, type CustomerRow } from '@siwon/commands';
+import { ArrowLeft } from 'lucide-react';
 import { resolveVersion } from '@siwon/engine';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
-import { priceOn } from '../lib/prices';
+import { customerPriceLabel } from '../lib/prices';
 import { dayLabel, won } from '../lib/format';
 import { useApply } from '../ui/apply';
 import { patternText } from '../ui/PatternEditor';
 import { ChangeWizard } from './ChangeWizard';
 
-export function CustomerDetail({ customerId, onBack }: { customerId: number; onBack: () => void }) {
+export function CustomerDetail({
+  customerId,
+  backLabel,
+  onBack,
+}: {
+  customerId: number;
+  backLabel: string;
+  onBack: () => void;
+}) {
   const state = useData();
   const customer = state.customers.find((c) => c.id === customerId);
   if (!customer) {
     return (
       <section className="page">
         <p>고객을 찾지 못했어요.</p>
-        <button onClick={onBack}>월 표로</button>
+        <button onClick={onBack}>{backLabel}</button>
       </section>
     );
   }
-  return <Detail key={customer.id} customer={customer} onBack={onBack} />;
+  return <Detail key={customer.id} customer={customer} backLabel={backLabel} onBack={onBack} />;
 }
 
-function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => void }) {
+function Detail({
+  customer,
+  backLabel,
+  onBack,
+}: {
+  customer: CustomerRow;
+  backLabel: string;
+  onBack: () => void;
+}) {
   const state = useData();
   const { apply } = useApply();
   const today = localClock().today;
@@ -53,8 +70,6 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
       p.effective_from === currentPattern?.effectiveFrom &&
       p.created_seq === currentPattern.createdSeq,
   );
-  const price = priceOn(state, today, customer.id);
-  const currentPrice = resolveVersion(rules.priceVersions, today);
 
   const dirty =
     name !== customer.name ||
@@ -103,7 +118,9 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
   return (
     <section className="page">
       <div className="page-head">
-        <button onClick={onBack}>← 월 표로</button>
+        <button onClick={onBack}>
+          <ArrowLeft size={20} aria-hidden /> {backLabel}
+        </button>
         <h2>
           {customer.name} {customer.archived_at && <span className="badge">보관함</span>}
         </h2>
@@ -118,10 +135,7 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
               : '아직 시작 전'}
           </p>
           <p>
-            단가 {price === null ? '정해지지 않음' : won(price)}{' '}
-            <span className="muted">
-              ({currentPrice?.mode === 'fixed' ? '이 고객만 따로' : '가게 기본 단가'})
-            </span>
+            기준 가격: <strong>{customerPriceLabel(state, customer.id, today).label}</strong>
           </p>
           {!customer.archived_at && (
             <button className="primary" onClick={() => setWizard(true)}>
@@ -152,7 +166,7 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
               </li>
             ))}
           </ul>
-          <h3>단가가 바뀐 기록</h3>
+          <h3>기준 가격이 바뀐 기록</h3>
           {prices.length === 0 ? (
             <p className="muted">처음부터 가게 기본 단가를 따라요.</p>
           ) : (
@@ -162,8 +176,10 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
                   <span>
                     <strong>{dayLabel(p.effective_from)}</strong>부터{' '}
                     {p.mode === 'fixed' && p.unit_price !== null
-                      ? won(p.unit_price)
-                      : '가게 기본 단가'}
+                      ? `이 고객만 ${won(p.unit_price)}`
+                      : p.mode === 'plan'
+                        ? (state.price_plans.find((x) => x.id === p.plan_id)?.name ?? '기준 가격')
+                        : '가게 기본 단가'}
                   </span>
                 </li>
               ))}
@@ -180,7 +196,11 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
         </label>
         <label>
           전화번호
-          <input value={phone} onChange={(e) => setPhone(e.target.value)} />
+          <input
+            value={phone}
+            inputMode="tel"
+            onChange={(e) => setPhone(formatPhone(e.target.value))}
+          />
         </label>
         <label className="span2">
           주소
@@ -190,7 +210,11 @@ function Detail({ customer, onBack }: { customer: CustomerRow; onBack: () => voi
           <>
             <label>
               사업자번호
-              <input value={bizNo} onChange={(e) => setBizNo(e.target.value)} />
+              <input
+                value={bizNo}
+                inputMode="numeric"
+                onChange={(e) => setBizNo(formatBizNo(e.target.value))}
+              />
             </label>
             <label>
               담당자
