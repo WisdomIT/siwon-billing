@@ -1231,7 +1231,7 @@ button.icon-btn {
   padding: 12px 16px;
 }
 
-.closing-list button {
+.closing-list li > button {
   width: 100%;
   border: 0;
   border-radius: 0;
@@ -1244,7 +1244,7 @@ button.icon-btn {
   background: none;
 }
 
-.closing-list button.on {
+.closing-list li > button.on {
   background: var(--surface-2);
   box-shadow: inset 3px 0 0 var(--ink);
 }
@@ -1413,4 +1413,71 @@ button.icon-btn {
   width: 100%;
   height: 12px;
   accent-color: var(--brand);
+}
+
+/* ── 수금 ───────────────────────────── */
+.todo-link {
+  width: 100%;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-start;
+  gap: 8px;
+  text-align: left;
+}
+
+.todo-link .icon {
+  margin-top: 4px;
+  flex-shrink: 0;
+  color: var(--ink-2);
+}
+
+.closing-list .amount.owed {
+  color: var(--brand-dark);
+  font-weight: 600;
+}
+
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-weight: 600;
+}
+
+.field .segmented {
+  align-self: flex-start;
+}
+
+.field .segmented button {
+  font-weight: 400;
+}
+
+.form-title {
+  margin: 0;
+}
+
+.pay-status {
+  font-size: 0.85rem;
+  border-radius: 6px;
+  padding: 2px 8px;
+  background: var(--gray);
+  color: var(--ink-2);
+}
+
+.pay-status.ps-paid {
+  background: #e6f2e8;
+  color: #2e6b3a;
+}
+
+.pay-status.ps-partial {
+  background: #fff4e0;
+  color: #8a4b00;
+}
+
+.pay-status.ps-unpaid {
+  background: var(--brand-tint);
+  color: var(--brand-dark);
+}
+
+.add-more {
+  margin-top: 8px;
 }
