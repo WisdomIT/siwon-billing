@@ -1,7 +1,7 @@
 # HANDOFF — 이관 문서
 
 작성일: 2026-12-01
-상태: **M0 완료** (2026-12-01) — 다음은 M1 계산 엔진
+상태: **M1 완료** (2026-12-01) — 계산 엔진 + TC01~TC36 자동 테스트 통과. 다음은 M2 저장소·명령 계층
 
 ## 1. 이 프로젝트를 한 문단으로
 
@@ -60,12 +60,13 @@
 - [x] M0 v0.1.0 빌드·서명·초안 Release 생성 (Windows MSI·NSIS, macOS universal dmg, `latest.json` 서명 포함)
 - [x] M0 v0.1.0 실제 PC 설치 점검(Windows·macOS) → 게시 (2026-12-01)
 - [x] M0 v0.1.1 릴리즈 → 설치된 0.1.0이 앱 안에서 0.1.1로 자동 업데이트됨 (Windows·macOS 확인, 2026-12-01). **M0 완료**
-- [ ] M1 계산 엔진 ← **다음**
+- [x] M1 계산 엔진 `packages/engine`: resolveVersion, buildCalendar, buildChargeLines, buildInvoiceDraft, computeBalance·computePreviousBalance, diffCalendars. TC01~TC36 + 날짜·계약 테스트 (46개)
+- [ ] M2 저장소·명령 계층 ← **다음**
 
 ## 5. 다음 할 일 (순서대로)
 
-1. **M1**: `packages/engine` 타입 정의 → `TEST_CASES.md`(TC01~TC35)를 vitest로(먼저 실패 상태) → `resolveVersion` → `buildCalendar` → `buildChargeLines` → `buildInvoiceDraft` → `computeBalance` → `diffCalendars`.
-2. 모든 테스트 통과 후 HANDOFF 갱신, M2(DB+명령 계층)로.
+1. **M2**: SQLite 스키마(`DATA_MODEL.md`) + 마이그레이션 러너(Rust) → `packages/commands` 명령 정의·검증·역명령 → 미리보기(임시 트랜잭션 + `diffCalendars`) → 잠금·발행 검사 → undo/redo.
+2. M2 명령 검증에 넣을 것(엔진은 막지 않음): `storeDay.set(move)`의 `moveTo`는 원래 날짜 ±14일 이내(달력 계산 여유 범위), `moveTo`가 다른 가게 일정(휴무·대체) 날짜면 거부 또는 경고, 같은 `effectiveFrom` 버전은 `createdSeq`(= `command_log.seq`)로 구분.
 3. 릴리즈 절차는 v0.1.0·v0.1.1로 검증됨: `pnpm release:version <ver>` → `dev`에 push → `dev → main` PR(merge commit) → 초안 점검 → 게시.
 4. 남은 업데이터 작업(M2 이후): 설치 전 DB 백업(`useAutoUpdate`의 `beforeInstall`에 `backup_now` 연결), "다음에 켤 때" 자동 설치, 마감·발행 중 미루기(`isBusy`), 설정 > 정보 화면.
 
