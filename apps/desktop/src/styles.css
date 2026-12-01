@@ -1132,3 +1132,20 @@ button.icon-btn {
   margin-top: 6px;
   max-width: 320px;
 }
+
+.segmented.big button {
+  padding: 12px 22px;
+  font-size: 1.05rem;
+}
+
+.all-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin: 10px 0 4px;
+  padding: 10px 12px;
+  background: var(--brand-soft);
+  border: 1px solid #f3cfc6;
+  border-radius: 10px;
+}

@@ -97,8 +97,10 @@ function Shell() {
   const { undo, redo, undoLabel, redoLabel } = useApply();
   const [month, setMonth] = useState(() => dates.monthOf(localClock().today));
   const [view, setView] = useState<View>({ kind: 'month' });
-  const [storeDay, setStoreDay] = useState<{ date: string; mode?: 'move' } | null>(null);
-  const openStoreDay = (date: string, mode?: 'move') =>
+  const [storeDay, setStoreDay] = useState<{ date: string; mode?: 'closed' | 'normal' } | null>(
+    null,
+  );
+  const openStoreDay = (date: string, mode?: 'closed' | 'normal') =>
     setStoreDay(mode ? { date, mode } : { date });
 
   if (state.store_price_versions.length === 0 && state.price_plans.length === 0) {

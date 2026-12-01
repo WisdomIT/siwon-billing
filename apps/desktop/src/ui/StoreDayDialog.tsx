@@ -1,11 +1,12 @@
 /**
  * 가게 일정 (날짜 머리 클릭 / 할 일 [다른 날로]) — BILLING_LOGIC §5
- * 1) 대부분의 집은: 안 받음 / 모두 ○일로 / 평소대로
- * 2) 집마다 다르게: 그날 배달이 있는 집마다 [기본대로] [안 받음] [전날] [다음날] [날짜 고르기]
+ * 1) 이날 쉬나요? 쉬어요 / 평소대로 배달해요
+ * 2) 쉬는 날 배달: 모든 집 한꺼번에 [안 받음][전날][다음날][다른 날], 그 아래 집마다 다르게
  * 기본과 다른 집만 예외로 저장된다(StoreDayException).
  */
 import {
   computeMonth,
+  getSetting,
   type Command,
   type CustomerRow,
   type DbState,
@@ -30,8 +31,8 @@ type Choice = { kind: 'default' } | { kind: 'skip' } | { kind: 'move'; to: strin
 
 interface Props {
   date: string;
-  /** 처음 고를 선택지 (할 일의 [다른 날로] → 'move') */
-  initialMode?: 'move';
+  /** 처음 고를 선택지 (할 일의 [쉬어요] → 'closed', [배달해요] → 'normal') */
+  initialMode?: 'closed' | 'normal';
   onClose: () => void;
 }
 
@@ -65,9 +66,7 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
   const prev = dates.addDays(date, -1);
   const next = dates.addDays(date, 1);
 
-  const [base, setBase] = useState<Base>(
-    current?.kind ?? (initialMode === 'move' ? 'move' : 'closed'),
-  );
+  const [base, setBase] = useState<Base>(current?.kind ?? initialMode ?? 'closed');
   const [baseTo, setBaseTo] = useState(current?.move_to ?? prev);
   const [choices, setChoices] = useState<Map<number, Choice>>(() => {
     const m = new Map<number, Choice>();
@@ -114,6 +113,16 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
       commands.push({ type: 'storeDay.clear', date });
       summary = `${label} 가게 일정 지우기`;
     }
+    // 공휴일이면 "쉬나요?" 질문도 함께 닫는다
+    const dismissed = getSetting(state, 'dismissed_holidays').split(',').filter(Boolean);
+    if (holiday && !dismissed.includes(date)) {
+      commands.push({
+        type: 'settings.update',
+        key: 'dismissed_holidays',
+        value: [...dismissed, date].join(','),
+      });
+      summary = `${label} ${holiday.name} 평소대로 배달`;
+    }
   } else {
     const exceptions: StoreDayExceptionInput[] = [];
     for (const [customerId, c] of choices) {
@@ -147,7 +156,17 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
   /** 이 집이 결국 어떻게 받는지 */
   const effective = (c: Choice): { kind: 'skip' } | { kind: 'move'; to: string } =>
     c.kind === 'default' ? (base === 'move' ? { kind: 'move', to: baseTo } : { kind: 'skip' }) : c;
-  const defaultText = base === 'move' ? `기본대로 ${dayShort(baseTo)}` : '기본대로 (안 받음)';
+  const defaultText = base === 'move' ? `모두와 같이 ${dayShort(baseTo)}` : '모두와 같이 (안 받음)';
+  /** 모든 집 한꺼번에: 안 받음 / 날짜로 옮김 */
+  const setAll = (to: string | null) => {
+    if (to === null) setBase('closed');
+    else {
+      setBase('move');
+      setBaseTo(to);
+    }
+  };
+  const allIs = (to: string | null) =>
+    to === null ? base === 'closed' : base === 'move' && baseTo === to;
 
   const counts = { skip: 0, move: 0 };
   for (const { c } of delivering) counts[effective(choiceOf(c.id)).kind] += 1;
@@ -174,13 +193,15 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
           >
             {defaultText}
           </button>
-          <button
-            className={ch.kind === 'skip' ? 'on' : ''}
-            aria-pressed={ch.kind === 'skip'}
-            onClick={() => setChoice(c.id, { kind: 'skip' })}
-          >
-            안 받음
-          </button>
+          {base !== 'closed' && (
+            <button
+              className={ch.kind === 'skip' ? 'on' : ''}
+              aria-pressed={ch.kind === 'skip'}
+              onClick={() => setChoice(c.id, { kind: 'skip' })}
+            >
+              안 받음
+            </button>
+          )}
           {!(base === 'move' && baseTo === prev) && (
             <button
               className={isTo(prev) ? 'on' : ''}
@@ -235,35 +256,65 @@ export function StoreDayDialog({ date, initialMode, onClose }: Props) {
         </>
       }
     >
-      <fieldset className="choices">
-        <legend>1. 대부분의 집은 어떻게 하나요?</legend>
-        <label className="choice">
-          <input type="radio" checked={base === 'closed'} onChange={() => setBase('closed')} />
-          이날 안 받아요 (쉬어요)
-        </label>
-        <label className="choice">
-          <input type="radio" checked={base === 'move'} onChange={() => setBase('move')} />
-          모두 다른 날로 옮겨요
-          {base === 'move' && (
-            <DateField
-              value={baseTo}
-              min={dates.addDays(date, -14)}
-              max={dates.addDays(date, 14)}
-              onChange={setBaseTo}
-              label="옮길 날짜"
-            />
-          )}
-        </label>
-        <label className="choice">
-          <input type="radio" checked={base === 'normal'} onChange={() => setBase('normal')} />
-          평소대로 배달해요
-        </label>
-      </fieldset>
+      <div className="step">
+        <strong>1. 이날 쉬나요?</strong>
+        <div className="segmented big" role="group" aria-label="이날 쉬나요">
+          <button
+            className={base !== 'normal' ? 'on' : ''}
+            aria-pressed={base !== 'normal'}
+            onClick={() => base === 'normal' && setBase('closed')}
+          >
+            쉬어요
+          </button>
+          <button
+            className={base === 'normal' ? 'on' : ''}
+            aria-pressed={base === 'normal'}
+            onClick={() => setBase('normal')}
+          >
+            평소대로 배달해요
+          </button>
+        </div>
+      </div>
 
       {base !== 'normal' && (
         <>
           <div className="step">
-            <strong>2. 집마다 다르게 하려면 고르세요</strong>
+            <strong>2. 쉬는 날 배달은 어떻게 할까요?</strong>
+            <div className="all-row">
+              <span className="muted">모든 집 한꺼번에</span>
+              <div className="segmented sd-choices" role="group" aria-label="모든 집 받는 날">
+                <button
+                  className={allIs(null) ? 'on' : ''}
+                  aria-pressed={allIs(null)}
+                  onClick={() => setAll(null)}
+                >
+                  안 받음
+                </button>
+                <button
+                  className={allIs(prev) ? 'on' : ''}
+                  aria-pressed={allIs(prev)}
+                  onClick={() => setAll(prev)}
+                >
+                  전날 {dayShort(prev)}
+                </button>
+                <button
+                  className={allIs(next) ? 'on' : ''}
+                  aria-pressed={allIs(next)}
+                  onClick={() => setAll(next)}
+                >
+                  다음날 {dayShort(next)}
+                </button>
+              </div>
+              <DateField
+                value={base === 'move' && baseTo !== prev && baseTo !== next ? baseTo : ''}
+                min={dates.addDays(date, -14)}
+                max={dates.addDays(date, 14)}
+                placeholder="다른 날 고르기"
+                label="모든 집 받을 날짜"
+                onChange={(to) => setAll(to)}
+              />
+            </div>
+            <p className="muted small">아래에서 집마다 다르게 고를 수도 있어요.</p>
             <p className="muted small">
               이날 배달이 있는 {delivering.length}곳 · 안 받음 {counts.skip}곳 · 다른 날{' '}
               {counts.move}곳
