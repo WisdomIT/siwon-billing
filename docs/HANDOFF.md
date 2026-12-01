@@ -1,7 +1,7 @@
 # HANDOFF — 이관 문서
 
 작성일: 2026-12-01
-상태: **M0 진행 중** — v0.1.0 게시 완료(Windows·macOS 실행 확인), v0.1.1로 앱 내 자동 업데이트 확인 중
+상태: **M0 완료** (2026-12-01) — 다음은 M1 계산 엔진
 
 ## 1. 이 프로젝트를 한 문단으로
 
@@ -59,17 +59,15 @@
 - [x] M0 `main`/`dev` 브랜치 보호: PR 필수(승인 0명), CI 필수, force push·삭제 금지. 관리자는 우회 가능(릴리즈 버전 커밋을 `dev`에 push하기 위함)
 - [x] M0 v0.1.0 빌드·서명·초안 Release 생성 (Windows MSI·NSIS, macOS universal dmg, `latest.json` 서명 포함)
 - [x] M0 v0.1.0 실제 PC 설치 점검(Windows·macOS) → 게시 (2026-12-01)
-- [ ] M0 v0.1.1 릴리즈로 앱 내 자동 업데이트 실제 동작 확인 ← **다음**
-- [ ] M1 계산 엔진
+- [x] M0 v0.1.1 릴리즈 → 설치된 0.1.0이 앱 안에서 0.1.1로 자동 업데이트됨 (Windows·macOS 확인, 2026-12-01). **M0 완료**
+- [ ] M1 계산 엔진 ← **다음**
 
 ## 5. 다음 할 일 (순서대로)
 
-1. **서명 키(사람이 직접)**: `pnpm --filter desktop tauri signer generate -w ~/.tauri/siwon-billing.key` → `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/siwon-billing.key`, 비밀번호는 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` → 공개키(`~/.tauri/siwon-billing.key.pub` 내용)를 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`에 반영. **완료(2026-12-01).** 개인키·비밀번호는 두 곳 이상에 보관할 것.
-2. ~~브랜치 보호~~ 완료. 필수 체크: `lint · typecheck · test`, `cargo fmt · clippy · test` (+ `main`은 Windows 빌드 리허설). 잡 이름을 바꾸면 보호 규칙도 같이 바꿀 것.
-3. ~~`pnpm release:version 0.1.0` → `dev → main` PR~~ 완료. 초안 Release `v0.1.0` 설치 파일로 실제 PC 점검 → **게시(Publish)**. Windows는 NSIS(`*-setup.exe`)로 설치 권장(사용자 계정 설치라 업데이트 때 관리자 확인 창 없음).
-4. 0.1.1 릴리즈 → 설치된 0.1.0에서 업데이트 안내·설치·재시작 확인. **이것이 M0 완료 조건.**
-5. **M1**: `packages/engine` 타입 정의 → `TEST_CASES.md`를 vitest로(먼저 실패 상태) → `resolveVersion` → `buildCalendar` → `buildChargeLines` → `buildInvoiceDraft`.
-6. 남은 업데이터 작업(M2 이후): 설치 전 DB 백업(`useAutoUpdate`의 `beforeInstall`에 `backup_now` 연결), "다음에 켤 때" 자동 설치, 마감·발행 중 미루기(`isBusy`), 설정 > 정보 화면.
+1. **M1**: `packages/engine` 타입 정의 → `TEST_CASES.md`(TC01~TC35)를 vitest로(먼저 실패 상태) → `resolveVersion` → `buildCalendar` → `buildChargeLines` → `buildInvoiceDraft` → `computeBalance` → `diffCalendars`.
+2. 모든 테스트 통과 후 HANDOFF 갱신, M2(DB+명령 계층)로.
+3. 릴리즈 절차는 v0.1.0·v0.1.1로 검증됨: `pnpm release:version <ver>` → `dev`에 push → `dev → main` PR(merge commit) → 초안 점검 → 게시.
+4. 남은 업데이터 작업(M2 이후): 설치 전 DB 백업(`useAutoUpdate`의 `beforeInstall`에 `backup_now` 연결), "다음에 켤 때" 자동 설치, 마감·발행 중 미루기(`isBusy`), 설정 > 정보 화면.
 
 알려진 문제:
 
