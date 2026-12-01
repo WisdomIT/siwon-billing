@@ -60,12 +60,13 @@
 - [x] M0 v0.1.0 빌드·서명·초안 Release 생성 (Windows MSI·NSIS, macOS universal dmg, `latest.json` 서명 포함)
 - [x] M0 v0.1.0 실제 PC 설치 점검(Windows·macOS) → 게시 (2026-12-01)
 - [x] M0 v0.1.1 릴리즈 → 설치된 0.1.0이 앱 안에서 0.1.1로 자동 업데이트됨 (Windows·macOS 확인, 2026-12-01). **M0 완료**
-- [x] M1 계산 엔진 `packages/engine`: resolveVersion, buildCalendar, buildChargeLines, buildInvoiceDraft, computeBalance·computePreviousBalance, diffCalendars. TC01~TC36 + 날짜·계약 테스트 (46개)
+- [x] M1 계산 엔진 `packages/engine`: resolveVersion, buildCalendar, buildChargeLines, buildInvoiceDraft, computeBalance·computePreviousBalance, diffCalendars. TC01~TC36 + 날짜·계약 테스트 (46개). 이후 TC37~42 추가
 - [x] M2 SQLite 스키마(`src-tauri/migrations/0001_init.sql`) + 마이그레이션 러너(이미 쓰던 DB는 마이그레이션 직전 자동 백업), `load_state`·`apply_mutations`·`backup_now` (Rust 테스트 10개)
 - [x] M2 `packages/commands`: 명령 전체(고객·요일·단가·가게 일정·이날만·조정·발행·재발행·무효·입금·공휴일·설정) 검증, 미리보기(지난 날짜·발행 달 확인), 실행 취소·다시 실행. 명령으로 TC 시나리오 재현 = 엔진 결과 일치 (JS 테스트 63개 추가, 총 109개)
 - [x] M2 업데이트 설치 직전 자동 백업(`beforeInstall` → `backup_now`), 저장 중이면 업데이트 안내 미룸(`isBusy`)
 - [x] M3 화면: 첫 실행(가게 이름·기본 단가), 월 표(가정 켜기/끄기·회사 숫자 입력·색 구분·이유 툴팁·키보드), 이날만 바꾸기 창(오른쪽 클릭), 가게 일정 창(날짜 머리 클릭, 미리보기), 새 고객 등록, 고객 상세(이력·정보·보관), 변경 마법사(무엇을→어떻게→언제부터→주간 미리보기), 설정(가게 정보·기본 단가·마감 시각·끝전·지난 날짜 보호·공휴일·업데이트 확인), 할 일(공휴일 "쉬나요?"·확인 필요 칸), 최근 바꾼 것 5개, 실행 취소/다시 하기(Ctrl+Z)
 - [x] M3 사용자 피드백 반영: 기준 가격(가정 주3회 등, 고객이 고름 + 요일 변경 시 가격 확인), 전화번호·사업자번호 자동 형식, 달력(react-day-picker), lucide 아이콘, [고객 관리] 탭(검색·거르기·정렬), 월 표 찾기, 범례 스크롤 밖
+- [x] M3 가게 일정 집마다 다르게: 기본(모두 쉼/모두 ○일로) + 집별 [안 받음/전날/다음날/날짜 고르기] (D54, TC40~42)
 - [x] M3 공휴일: `data/holidays/2026.json`·`2027.json`, 앱 시작 시 연도별 1회 적재(Rust, 사장님이 넣은·지운 것은 건드리지 않음)
 - [ ] M3 완료 조건: 지난달 실제 데이터를 입력해 아버지 손 계산과 금액 일치 ← **사장님 확인 필요**
 

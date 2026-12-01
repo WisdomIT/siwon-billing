@@ -78,6 +78,8 @@ export type Command =
       moveTo?: YMD;
       publicNote?: string;
       internalMemo?: string;
+      /** 집마다 다르게: 기본과 다른 집만. 이 날짜의 예외를 통째로 바꾼다 */
+      exceptions?: StoreDayExceptionInput[];
     }
   | { type: 'storeDay.clear'; date: YMD }
   | {
@@ -136,6 +138,13 @@ export type Command =
   | { type: 'settings.update'; key: SettingKey; value: string };
 
 export type CommandType = Command['type'];
+
+/** 가게 일정의 고객별 예외 입력: 이 집은 안 받음 / 이 집은 moveTo에 */
+export interface StoreDayExceptionInput {
+  customerId: number;
+  action: 'skip' | 'move';
+  moveTo?: YMD;
+}
 
 export type SettingKey =
   | 'store_name'

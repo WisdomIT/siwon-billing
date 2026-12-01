@@ -18,6 +18,7 @@ import {
   type PaymentRecord,
   type RoundingUnit,
   type StoreDay,
+  type StoreDayException,
   type StoreRules,
   type Weekday,
   type YM,
@@ -102,6 +103,16 @@ export function storeDaysOf(state: DbState): StoreDay[] {
   }));
 }
 
+export function storeDayExceptionsOf(state: DbState, customerId: number): StoreDayException[] {
+  return state.store_day_exceptions
+    .filter((e) => e.customer_id === customerId)
+    .map((e) => ({
+      date: e.date,
+      action: e.action,
+      ...(e.move_to !== null && { moveTo: e.move_to }),
+    }));
+}
+
 export function overridesOf(state: DbState, customerId: number): DayOverride[] {
   return state.day_overrides
     .filter((r) => r.customer_id === customerId)
@@ -166,6 +177,7 @@ export function computeMonth(state: DbState, customerId: number, month: YM): Mon
     store: storeRules(state),
     storeDays: storeDaysOf(state),
     overrides: overridesOf(state, customerId),
+    storeDayExceptions: storeDayExceptionsOf(state, customerId),
   });
   const lines = buildChargeLines(calendar.days);
   const draft = buildInvoiceDraft({

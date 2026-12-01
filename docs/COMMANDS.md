@@ -49,8 +49,8 @@
 | `plan.update` | id, changes{name?, sortOrder?} | |
 | `plan.addVersion` | planId, effectiveFrom, unitPrice | 기준 가격의 가격 변경(그 가격을 고른 고객 모두) |
 | `plan.archive` / `plan.restore` | id | 쓰지 않기: 새로 고를 수 없음, 이미 고른 고객은 그대로 |
-| `storeDay.set` | date, kind, moveTo?, publicNote?, internalMemo? | 있으면 교체 |
-| `storeDay.clear` | date | |
+| `storeDay.set` | date, kind, moveTo?, publicNote?, internalMemo?, exceptions?[{customerId, action: skip/move, moveTo?}] | 있으면 교체. exceptions = 집마다 다르게(그날 예외를 통째로 교체, 기본과 같은 것은 저장 안 함) |
+| `storeDay.clear` | date | 그날 예외도 함께 지움 |
 | `dayOverride.set` | customerId, date, quantity?, unitPrice?, notes | 있으면 교체 |
 | `dayOverride.clear` | customerId, date | |
 | `adjustment.add` / `update` / `remove` | ... | |
@@ -80,7 +80,7 @@
 
 ## 명령 검증 (엔진은 막지 않는 것)
 
-- `storeDay.set(move)`: `moveTo`는 원래 날짜 ±14일 이내, 원래 날짜와 다름, 다른 가게 일정 날짜가 아님. 다른 일정이 옮겨 오기로 한 날에는 가게 일정을 둘 수 없음(D38).
+- `storeDay.set(move)`: `moveTo`는 원래 날짜 ±14일 이내, 원래 날짜와 다름, 다른 가게 일정 날짜가 아님. 다른 일정(집마다 다른 대체 포함)이 옮겨 오기로 한 날에는 가게 일정을 둘 수 없음(D38). 집마다 다른 대체일도 같은 규칙.
 - 바꾼 뒤 가게 기본 단가가 없는 날에 배달이 생기면 거부(D39).
 - 같은 달 두 번 `invoice.issue` 불가(→ `invoice.reissue`). 조정은 공개 문구 필수, 0 불가.
 - 마지막 남은 패턴 버전은 `pattern.removeVersion` 불가.

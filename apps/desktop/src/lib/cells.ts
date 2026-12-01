@@ -86,6 +86,9 @@ export function monthView(
   const delivered = new Map(result?.calendar.days.map((d) => [d.date, d]) ?? []);
   const cancelled = new Map(result?.calendar.cancelled.map((c) => [c.date, c]) ?? []);
   const storeDays = new Map(state.store_days.map((s) => [s.date, s]));
+  const exceptions = new Map(
+    state.store_day_exceptions.filter((e) => e.customer_id === customer.id).map((e) => [e.date, e]),
+  );
   const overrides = new Map(
     state.day_overrides.filter((o) => o.customer_id === customer.id).map((o) => [o.date, o]),
   );
@@ -98,11 +101,19 @@ export function monthView(
     const p = patternQuantityOn(state, customer.id, date);
     const reasons: string[] = [`규칙: ${unitText(customer, p)}`];
 
-    if (sd?.kind === 'closed') {
-      reasons.push(`가게 쉬는 날${sd.public_note ? ` (${sd.public_note})` : ''}`);
+    // 이 집만 다르게(가게 일정 예외)가 있으면 그것이 우선
+    const ex = sd ? exceptions.get(date) : undefined;
+    const kind = ex ? (ex.action === 'skip' ? 'closed' : 'move') : sd?.kind;
+    const target = ex ? ex.move_to : (sd?.move_to ?? null);
+    if (kind === 'closed' && sd) {
+      reasons.push(
+        ex
+          ? `가게 일정: 이 집은 안 받음${sd.public_note ? ` (${sd.public_note})` : ''}`
+          : `가게 쉬는 날${sd.public_note ? ` (${sd.public_note})` : ''}`,
+      );
     }
-    const movedOut = sd?.kind === 'move' && sd.move_to ? sd.move_to : null;
-    if (movedOut && p > 0) reasons.push(`${shortDay(movedOut)}로 옮김`);
+    const movedOut = kind === 'move' && target ? target : null;
+    if (movedOut && p > 0) reasons.push(`${shortDay(movedOut)}로 옮김${ex ? ' (이 집만)' : ''}`);
     if (d && d.movedFrom.length) {
       reasons.push(`${d.movedFrom.map(shortDay).join(', ')} 배달을 옮겨 옴`);
     }

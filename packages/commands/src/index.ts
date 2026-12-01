@@ -22,6 +22,7 @@ export {
   SETTING_DEFAULTS,
   computeMonth,
   customerRules,
+  storeDayExceptionsOf,
   storeRules,
   roundingUnitOf,
   getSetting,

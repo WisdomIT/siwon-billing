@@ -1073,3 +1073,62 @@ button.icon-btn {
   background: var(--brand);
   color: #fff;
 }
+
+/* ── 가게 일정: 집마다 다르게 ── */
+.sd-list {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0;
+  max-height: 340px;
+  overflow-y: auto;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+}
+
+.sd-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding: 10px 12px;
+  border-bottom: 1px solid #efefea;
+}
+
+.sd-row:last-child {
+  border-bottom: 0;
+}
+
+.sd-row.changed {
+  background: var(--yellow);
+}
+
+.sd-who {
+  display: flex;
+  flex-direction: column;
+  min-width: 120px;
+}
+
+.sd-choices button {
+  padding: 7px 10px;
+  font-size: 0.92rem;
+}
+
+.sd-row .date-field {
+  padding: 7px 10px;
+  font-size: 0.92rem;
+}
+
+.warn-text {
+  color: #8a4b00;
+  flex-basis: 100%;
+}
+
+.impact-list.scroll {
+  max-height: 160px;
+  overflow-y: auto;
+}
+
+.step .search {
+  margin-top: 6px;
+  max-width: 320px;
+}

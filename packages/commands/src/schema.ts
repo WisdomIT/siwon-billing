@@ -99,6 +99,14 @@ export interface StoreDayRow {
   internal_memo: string | null;
 }
 
+/** 가게 일정의 고객별 예외: 이 집만 안 받음 / 이 집만 다른 날에 */
+export interface StoreDayExceptionRow {
+  date: YMD;
+  customer_id: number;
+  action: 'skip' | 'move';
+  move_to: YMD | null;
+}
+
 export interface DayOverrideRow {
   customer_id: number;
   date: YMD;
@@ -173,6 +181,7 @@ export interface Tables {
   price_plan_versions: PricePlanVersionRow;
   holidays: HolidayRow;
   store_days: StoreDayRow;
+  store_day_exceptions: StoreDayExceptionRow;
   day_overrides: DayOverrideRow;
   adjustments: AdjustmentRow;
   invoices: InvoiceRow;
@@ -194,6 +203,7 @@ export const PRIMARY_KEYS = {
   price_plan_versions: ['id'],
   holidays: ['date'],
   store_days: ['date'],
+  store_day_exceptions: ['date', 'customer_id'],
   day_overrides: ['customer_id', 'date'],
   adjustments: ['id'],
   invoices: ['id'],

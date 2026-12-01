@@ -14,6 +14,10 @@ use std::path::{Path, PathBuf};
 pub const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../migrations/0001_init.sql")),
     (2, include_str!("../migrations/0002_price_plans.sql")),
+    (
+        3,
+        include_str!("../migrations/0003_store_day_exceptions.sql"),
+    ),
 ];
 
 pub struct TableDef {
@@ -122,6 +126,11 @@ pub const TABLES: &[TableDef] = &[
         name: "store_days",
         pk: &["date"],
         columns: &["date", "kind", "move_to", "public_note", "internal_memo"],
+    },
+    TableDef {
+        name: "store_day_exceptions",
+        pk: &["date", "customer_id"],
+        columns: &["date", "customer_id", "action", "move_to"],
     },
     TableDef {
         name: "day_overrides",

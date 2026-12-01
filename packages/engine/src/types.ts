@@ -52,6 +52,16 @@ export interface StoreDay {
   internalMemo?: string;
 }
 
+/**
+ * 가게 일정의 고객별 예외: 가게가 쉬거나 옮기는 날, 이 고객만 다르게 (BILLING_LOGIC §5)
+ * skip = 이 고객은 그날 안 받음, move = 이 고객은 moveTo에 받음
+ */
+export interface StoreDayException {
+  date: YMD;
+  action: 'skip' | 'move';
+  moveTo?: YMD;
+}
+
 /** 고객 한 명의 "이날만 바꾸기". quantity·unitPrice는 '설정' 의미(0 = 미배달 / 무료) */
 export interface DayOverride {
   date: YMD;

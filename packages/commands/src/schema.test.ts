@@ -1,11 +1,12 @@
 // schema.ts(행 타입)와 Rust 마이그레이션 SQL(전부 순서대로 적용한 결과)이 어긋나지 않는지 확인한다.
 import m0001 from '../../../apps/desktop/src-tauri/migrations/0001_init.sql?raw';
 import m0002 from '../../../apps/desktop/src-tauri/migrations/0002_price_plans.sql?raw';
+import m0003 from '../../../apps/desktop/src-tauri/migrations/0003_store_day_exceptions.sql?raw';
 import { describe, expect, it } from 'vitest';
 import { PRIMARY_KEYS, TABLE_NAMES, type DbState } from './schema';
 import { baseSession, KIM } from './test-session';
 
-const MIGRATIONS = [m0001, m0002];
+const MIGRATIONS = [m0001, m0002, m0003];
 
 function columnsOf(body: string): string[] {
   const columns: string[] = [];
@@ -46,7 +47,12 @@ function fullState(): DbState {
     [
       { type: 'settings.update', key: 'store_phone', value: '02-000-0000' },
       { type: 'holiday.set', date: '2026-12-25', name: '성탄절' },
-      { type: 'storeDay.set', date: '2026-11-27', kind: 'closed' },
+      {
+        type: 'storeDay.set',
+        date: '2026-11-27',
+        kind: 'closed',
+        exceptions: [{ customerId: KIM, action: 'move', moveTo: '2026-11-28' }],
+      },
       { type: 'dayOverride.set', customerId: KIM, date: '2026-11-25', quantity: 2 },
       { type: 'plan.create', name: '가정 주3회', unitPrice: 4000, effectiveFrom: '2000-01-01' },
       {

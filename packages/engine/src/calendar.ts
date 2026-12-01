@@ -10,6 +10,7 @@ import type {
   DeliveryDay,
   DeliverySource,
   StoreDay,
+  StoreDayException,
   StoreRules,
   YM,
   YMD,
@@ -26,6 +27,27 @@ export interface BuildCalendarInput {
   storeDays: readonly StoreDay[];
   /** 이 고객의 날짜 예외 */
   overrides: readonly DayOverride[];
+  /** 이 고객의 가게 일정 예외 (그날 가게 일정 대신 적용) */
+  storeDayExceptions?: readonly StoreDayException[];
+}
+
+/** 가게 일정에 이 고객의 예외를 덮어쓴 '이 고객이 보는 가게 일정' */
+function effectiveStoreDays(
+  storeDays: readonly StoreDay[],
+  exceptions: readonly StoreDayException[],
+): StoreDay[] {
+  const exc = new Map(exceptions.map((e) => [e.date, e]));
+  return storeDays.map((sd) => {
+    const e = exc.get(sd.date);
+    if (!e) return sd;
+    if (e.action === 'skip') {
+      const { moveTo: _drop, ...rest } = sd;
+      void _drop;
+      return { ...rest, kind: 'closed' };
+    }
+    if (!e.moveTo) throw new EngineError('MISSING_MOVE_TO', `exception ${e.date}`);
+    return { ...sd, kind: 'move', moveTo: e.moveTo };
+  });
 }
 
 interface Draft {
@@ -71,6 +93,7 @@ const byDate = <T extends { date: YMD }>(a: T, b: T) => compareYmd(a.date, b.dat
  */
 export function buildCalendar(input: BuildCalendarInput): CalendarResult {
   const { month, customer, store } = input;
+  const allStoreDays = effectiveStoreDays(input.storeDays, input.storeDayExceptions ?? []);
   const { first, last } = monthRange(month);
   const from = addDays(first, -CALENDAR_MARGIN_DAYS);
   const to = addDays(last, CALENDAR_MARGIN_DAYS);
@@ -88,7 +111,7 @@ export function buildCalendar(input: BuildCalendarInput): CalendarResult {
   }
 
   // 2) 가게 일정 (날짜 오름차순)
-  const storeDays = input.storeDays.filter((sd) => inRange(sd.date)).sort(byDate);
+  const storeDays = allStoreDays.filter((sd) => inRange(sd.date)).sort(byDate);
   for (const sd of storeDays) {
     assertYmd(sd.date);
     const cur = plan.get(sd.date);
@@ -122,9 +145,7 @@ export function buildCalendar(input: BuildCalendarInput): CalendarResult {
   }
 
   // 3) 고객 날짜 예외 (설정 의미)
-  const closedDates = new Set(
-    input.storeDays.filter((s) => s.kind === 'closed').map((s) => s.date),
-  );
+  const closedDates = new Set(allStoreDays.filter((s) => s.kind === 'closed').map((s) => s.date));
   const overrides = input.overrides.filter((o) => inRange(o.date)).sort(byDate);
   for (const o of overrides) {
     assertYmd(o.date);

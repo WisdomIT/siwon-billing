@@ -1,5 +1,5 @@
 /**
- * docs/TEST_CASES.md 시나리오 TC01~TC39.
+ * docs/TEST_CASES.md 시나리오 TC01~TC42.
  * 기대값을 바꿔야 한다고 판단되면 코드를 맞추지 말고 먼저 보고한다 (AGENTS.md §4).
  */
 import { describe, expect, it } from 'vitest';
@@ -547,5 +547,50 @@ describe('기준 가격 (TC37~TC39)', () => {
     expect(() =>
       calendar(withRules(PARK, { prices: [plan('2026-01-01', 3)] }), { store: PLANS }),
     ).toThrow(expect.objectContaining({ code: 'NO_PLAN_PRICE' }));
+  });
+});
+
+describe('가게 일정 집마다 다르게 (TC40~TC42)', () => {
+  const closed25 = [{ date: '2026-12-25', kind: 'closed' as const }];
+  const move25to24 = [{ date: '2026-12-25', kind: 'move' as const, moveTo: '2026-12-24' }];
+
+  it('TC40 12-25 쉼 + 김씨네만 12-26(토)에 받음: 김씨네 13회 52,000, A회사는 빠짐 330인분', () => {
+    const kim = calendar(KIM, {
+      storeDays: closed25,
+      storeDayExceptions: [{ date: '2026-12-25', action: 'move', moveTo: '2026-12-26' }],
+    });
+    expect(day(kim, 25)).toBeUndefined();
+    expect(day(kim, 26)).toMatchObject({ quantity: 1, source: 'moved', movedFrom: ['2026-12-25'] });
+    expect(subtotal(kim)).toBe(52000);
+    expect(kim.cancelled).toEqual([]);
+    const a = calendar(ACOMPANY, { storeDays: closed25 });
+    expect(totalQty(a)).toBe(330);
+  });
+
+  it('TC41 12-25 → 12-24 옮김 + 김씨네만 안 받음: 김씨네 12회 48,000(쉼으로 기록), A회사 24일 20인분', () => {
+    const kim = calendar(KIM, {
+      storeDays: move25to24,
+      storeDayExceptions: [{ date: '2026-12-25', action: 'skip' }],
+    });
+    expect(subtotal(kim)).toBe(48000);
+    expect(kim.cancelled).toEqual([{ date: '2026-12-25', reason: 'store_closed', quantity: 1 }]);
+    const a = calendar(ACOMPANY, { storeDays: move25to24 });
+    expect(day(a, 24)).toMatchObject({ quantity: 20, source: 'moved' });
+  });
+
+  it('TC42 고객별 대체일에 이미 배달이 있으면 합산 + MERGED (12-25 → 12-23)', () => {
+    const kim = calendar(KIM, {
+      storeDays: closed25,
+      storeDayExceptions: [{ date: '2026-12-25', action: 'move', moveTo: '2026-12-23' }],
+    });
+    expect(day(kim, 23)).toMatchObject({ quantity: 2, flags: ['MERGED'] });
+    expect(subtotal(kim)).toBe(52000);
+  });
+
+  it('가게 일정이 없는 날의 예외는 무시한다', () => {
+    const kim = calendar(KIM, {
+      storeDayExceptions: [{ date: '2026-12-25', action: 'skip' }],
+    });
+    expect(subtotal(kim)).toBe(52000);
   });
 });

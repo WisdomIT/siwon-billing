@@ -51,6 +51,7 @@ const STORE_TABLES: readonly TableName[] = [
   'price_plans',
   'price_plan_versions',
   'store_days',
+  'store_day_exceptions',
 ];
 
 const DATE_FIELDS = ['effective_from', 'date', 'move_to'] as const;

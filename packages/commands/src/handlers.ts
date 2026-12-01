@@ -22,6 +22,7 @@ import type {
   PatternVersionRow,
   PricePlanRow,
   ReceiptStyle,
+  StoreDayExceptionRow,
 } from './schema';
 import type { Clock, Command, CustomerFields, Quantities, SettingKey } from './types';
 import { getCustomer, int, oneOf, optionalText, pickId, requiredText, ym, ymd } from './validate';
@@ -549,56 +550,100 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
       const date = ymd(cmd.date, '가게 일정');
       const kind = oneOf(cmd.kind, ['closed', 'move'] as const, '가게 일정 종류');
       const others = state.store_days.filter((r) => r.date !== date);
-      if (others.some((r) => r.move_to === date)) {
+      const otherExceptions = state.store_day_exceptions.filter((e) => e.date !== date);
+      if (
+        others.some((r) => r.move_to === date) ||
+        otherExceptions.some((e) => e.move_to === date)
+      ) {
         throw new CommandError(
           'CONFLICT',
           `${date}은(는) 다른 날 배달을 옮겨 오기로 한 날이에요. 그 일정을 먼저 바꿔 주세요.`,
         );
       }
-      let moveTo: string | null = null;
-      if (kind === 'move') {
-        moveTo = ymd(cmd.moveTo, '옮길');
-        const gap = Math.abs(dates.toDayNumber(moveTo) - dates.toDayNumber(date));
+      // 옮길 날짜 검사: 원래 날짜와 다르고, 앞뒤 14일 안, 다른 가게 일정이 없는 날
+      const checkTarget = (target: unknown, who: string): string => {
+        const to = ymd(target, '옮길');
+        const gap = Math.abs(dates.toDayNumber(to) - dates.toDayNumber(date));
         if (gap === 0) {
           throw new CommandError(
             'INVALID_INPUT',
-            '옮길 날짜가 원래 날짜와 같아요. 다른 날을 골라 주세요.',
+            `${who}옮길 날짜가 원래 날짜와 같아요. 다른 날을 골라 주세요.`,
           );
         }
         if (gap > MAX_MOVE_DAYS) {
           throw new CommandError(
             'INVALID_INPUT',
-            `배달은 원래 날짜 앞뒤 ${MAX_MOVE_DAYS}일 안으로만 옮길 수 있어요. 더 멀면 그날은 쉬고, 옮길 날에 '이날만 바꾸기'로 넣어 주세요.`,
-            `${date} → ${moveTo}`,
+            `${who}배달은 원래 날짜 앞뒤 ${MAX_MOVE_DAYS}일 안으로만 옮길 수 있어요. 더 멀면 그날은 안 받고, 옮길 날에 '이날만 바꾸기'로 넣어 주세요.`,
+            `${date} → ${to}`,
           );
         }
-        if (others.some((r) => r.date === moveTo)) {
+        if (others.some((r) => r.date === to)) {
           throw new CommandError(
             'CONFLICT',
-            `${moveTo}에는 이미 가게 일정(쉬는 날 또는 옮기기)이 있어요. 다른 날을 고르거나 그 일정을 먼저 바꿔 주세요.`,
+            `${who}${to}에는 이미 가게 일정(쉬는 날 또는 옮기기)이 있어요. 다른 날을 고르거나 그 일정을 먼저 바꿔 주세요.`,
           );
         }
+        return to;
+      };
+      let moveTo: string | null = null;
+      if (kind === 'move') {
+        moveTo = checkTarget(cmd.moveTo, '');
       } else if (cmd.moveTo !== undefined) {
         throw new CommandError('INVALID_INPUT', '쉬는 날에는 옮길 날짜를 넣지 않아요.');
       }
+
+      // 집마다 다르게: 기본과 다른 집만 남긴다(기본과 같으면 저장하지 않음)
+      const seen = new Set<number>();
+      const exceptions: StoreDayExceptionRow[] = [];
+      for (const e of cmd.exceptions ?? []) {
+        const c = getCustomer(state, e.customerId, { allowArchived: true });
+        if (seen.has(c.id)) {
+          throw new CommandError('INVALID_INPUT', `${c.name}이(가) 두 번 들어 있어요.`);
+        }
+        seen.add(c.id);
+        const action = oneOf(e.action, ['skip', 'move'] as const, '받는 방법');
+        if (action === 'skip') {
+          if (kind !== 'closed')
+            exceptions.push({ date, customer_id: c.id, action, move_to: null });
+        } else {
+          const to = checkTarget(e.moveTo, `${c.name}: `);
+          if (!(kind === 'move' && to === moveTo)) {
+            exceptions.push({ date, customer_id: c.id, action, move_to: to });
+          }
+        }
+      }
+      const keep = new Set(exceptions.map((e) => e.customer_id));
+      const removed = state.store_day_exceptions
+        .filter((e) => e.date === date && !keep.has(e.customer_id))
+        .map((e) => remove(state, 'store_day_exceptions', { date, customer_id: e.customer_id }))
+        .filter((m): m is Mutation => m !== null);
+      const sdMutation = put(state, 'store_days', {
+        date,
+        kind,
+        move_to: moveTo,
+        public_note: optionalText(cmd.publicNote, '영수증 문구', 100),
+        internal_memo: optionalText(cmd.internalMemo, '메모'),
+      });
       return {
         resolved: cmd,
         mutations: [
-          put(state, 'store_days', {
-            date,
-            kind,
-            move_to: moveTo,
-            public_note: optionalText(cmd.publicNote, '영수증 문구', 100),
-            internal_memo: optionalText(cmd.internalMemo, '메모'),
-          }),
+          ...removed,
+          sdMutation,
+          ...exceptions.map((e) => put(state, 'store_day_exceptions', e)),
         ],
       };
     }
 
     case 'storeDay.clear': {
-      const m = remove(state, 'store_days', { date: ymd(cmd.date, '가게 일정') });
+      const date = ymd(cmd.date, '가게 일정');
+      // 집마다 다른 예외를 먼저 지운다 (store_days를 참조하므로)
+      const exc = state.store_day_exceptions
+        .filter((e) => e.date === date)
+        .map((e) => remove(state, 'store_day_exceptions', { date, customer_id: e.customer_id }))
+        .filter((m): m is Mutation => m !== null);
+      const m = remove(state, 'store_days', { date });
       if (!m) throw new CommandError('NOT_FOUND', '지울 가게 일정이 없어요.');
-      return { resolved: cmd, mutations: [m] };
+      return { resolved: cmd, mutations: [...exc, m] };
     }
 
     case 'dayOverride.set': {
