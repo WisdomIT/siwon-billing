@@ -1,7 +1,7 @@
 # HANDOFF — 이관 문서
 
 작성일: 2026-12-01
-상태: **설계 완료, 구현 전** (코드 없음)
+상태: **M0 진행 중** — 모노레포·빈 앱·CI·릴리즈 워크플로 완료, 서명 키·첫 릴리즈 대기
 
 ## 1. 이 프로젝트를 한 문단으로
 
@@ -51,17 +51,25 @@
 - [x] 영수증 표현 원칙
 - [x] 문서화 (이 문서 세트)
 - [x] Git 브랜치·릴리즈·자동 업데이트 방식
-- [ ] M0 저장소·CI·릴리즈·자동 업데이트 파이프라인 ← **다음**
+- [x] 저장소 생성(공개, 기본 브랜치 `dev`), 프로젝트 이름 확정(시원국반찬 빌링 / siwon-billing)
+- [x] M0 모노레포 스캐폴딩: `apps/desktop`(Tauri 2 + React 19 + Vite), `packages/engine`·`commands`·`receipt`(빈 패키지)
+- [x] M0 자동 업데이트 연결: `tauri-plugin-updater`·`tauri-plugin-process`, 시작 30초 후·6시간마다 확인, 안내 창(`apps/desktop/src/updater/`)
+- [x] M0 `ci.yml`, `release.yml`, 버전 동기화(`pnpm release:version`)·검사(`pnpm check:versions`)·CHANGELOG 추출 스크립트, PR 템플릿, CHANGELOG
+- [x] M0 업데이터 서명 키 생성(`~/.tauri/siwon-billing.key`), Secrets 등록, 공개키 반영
+- [x] M0 `main`/`dev` 브랜치 보호: PR 필수(승인 0명), CI 필수, force push·삭제 금지. 관리자는 우회 가능(릴리즈 버전 커밋을 `dev`에 push하기 위함)
+- [ ] M0 v0.1.0 → v0.1.1 릴리즈로 앱 내 자동 업데이트 실제 동작 확인
 - [ ] M1 계산 엔진
 
 ## 5. 다음 할 일 (순서대로)
 
-1. **M0**: 저장소 생성, `main`/`dev` 브랜치와 보호 규칙, 모노레포 스캐폴딩(`AGENTS.md` §2), Tauri 빈 창.
-2. `ci.yml`, `release.yml`, 버전 동기화 스크립트, `CHANGELOG.md`, PR 템플릿 (`CONTRIBUTING.md`).
-3. 업데이터 서명 키 생성, Secrets 등록, `tauri-plugin-updater` 연결 (`RELEASE_UPDATE.md`).
-4. v0.1.0 → v0.1.1 릴리즈로 **앱 내 자동 업데이트 실제 동작 확인**.
+1. **서명 키(사람이 직접)**: `pnpm --filter desktop tauri signer generate -w ~/.tauri/siwon-billing.key` → `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/siwon-billing.key`, 비밀번호는 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` → 공개키(`~/.tauri/siwon-billing.key.pub` 내용)를 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`에 반영. **완료(2026-12-01).** 개인키·비밀번호는 두 곳 이상에 보관할 것.
+2. ~~브랜치 보호~~ 완료. 필수 체크: `lint · typecheck · test`, `cargo fmt · clippy · test` (+ `main`은 Windows 빌드 리허설). 잡 이름을 바꾸면 보호 규칙도 같이 바꿀 것.
+3. `pnpm release:version 0.1.0` → `dev → main` PR(merge commit) → 초안 Release 점검·게시 → 부모님 PC(또는 테스트 PC)에 설치.
+4. 0.1.1 릴리즈 → 설치된 0.1.0에서 업데이트 안내·설치·재시작 확인. **이것이 M0 완료 조건.**
 5. **M1**: `packages/engine` 타입 정의 → `TEST_CASES.md`를 vitest로(먼저 실패 상태) → `resolveVersion` → `buildCalendar` → `buildChargeLines` → `buildInvoiceDraft`.
-6. 모든 테스트 통과 후 HANDOFF 갱신, M2(DB+명령 계층)로.
+6. 남은 업데이터 작업(M2 이후): 설치 전 DB 백업(`useAutoUpdate`의 `beforeInstall`에 `backup_now` 연결), "다음에 켤 때" 자동 설치, 마감·발행 중 미루기(`isBusy`), 설정 > 정보 화면.
+
+로컬 개발: Rust는 Homebrew `rustup`으로 설치됨. 셸 PATH에 `/opt/homebrew/opt/rustup/bin` 추가 필요. 실행은 `pnpm dev`.
 
 ## 6. 미결 사항 (Open Questions)
 
@@ -81,7 +89,7 @@
 | Q10 | 입금 방식 기록 범위 (현금/계좌/카드) | 자유 선택 목록 |
 | Q11 | 공휴일 데이터 갱신 방식 | 연도별 JSON 동봉 + 수동 편집 화면 |
 | Q12 | 도우미 LLM 제공자와 API 키 관리 주체 | Anthropic API, 키는 OS 키체인 저장 |
-| Q13 | 소스 저장소 공개 여부 (비공개면 배포 전용 공개 저장소 필요) | 소스 비공개 + 배포 전용 공개 저장소 |
+| Q13 | ~~소스 저장소 공개 여부~~ **확정(D27)**: 공개 저장소 하나로 운영 | — |
 | Q14 | OS 코드 서명(Windows 인증서, Apple 공증) 도입 여부 | 도입 안 함. 최초 설치는 직접 |
 
 ## 7. 주의할 함정

@@ -1,0 +1,33 @@
+{
+  "name": "siwon-billing",
+  "version": "0.1.0",
+  "private": true,
+  "description": "시원국반찬 빌링 — 반찬가게 월 회원 배달 정산·영수증·수금 로컬 앱",
+  "type": "module",
+  "packageManager": "pnpm@10.5.2",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm --filter desktop tauri dev",
+    "build:web": "pnpm --filter desktop build",
+    "lint": "eslint .",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "typecheck": "pnpm -r typecheck",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "check:versions": "node scripts/check-versions.mjs",
+    "release:version": "node scripts/release-version.mjs"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "eslint": "^10.16.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "~6.0.3",
+    "typescript-eslint": "^8.74.0",
+    "vitest": "^5.1.2"
+  }
+}
