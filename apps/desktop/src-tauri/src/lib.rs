@@ -1,4 +1,5 @@
 mod db;
+mod files;
 
 use db::{AppError, MutationIn};
 use serde_json::Value;
@@ -62,6 +63,45 @@ fn backup_now(db: State<'_, AppDb>, reason: String) -> Result<String, AppError> 
     })
 }
 
+/// 영수증 파일을 넣을 폴더: 문서 폴더 아래 '시원국반찬 영수증' (문서 폴더를 못 찾으면 앱 데이터 폴더)
+fn receipts_root(app: &tauri::AppHandle, db: &State<'_, AppDb>) -> PathBuf {
+    app.path()
+        .document_dir()
+        .unwrap_or_else(|_| db.data_dir.clone())
+        .join(files::ROOT_NAME)
+}
+
+/// 영수증 PDF·PNG 저장. 반환값 = 저장한 폴더 경로
+#[tauri::command]
+fn save_receipt_files(
+    app: tauri::AppHandle,
+    db: State<'_, AppDb>,
+    month: String,
+    files: Vec<files::OutFile>,
+) -> Result<String, AppError> {
+    let root = receipts_root(&app, &db);
+    files::write_files(&root, &month, &files).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// 영수증 폴더를 파일 탐색기로 열기 (영수증 폴더 안쪽만)
+#[tauri::command]
+fn open_receipt_folder(
+    app: tauri::AppHandle,
+    db: State<'_, AppDb>,
+    path: String,
+) -> Result<(), AppError> {
+    let root = receipts_root(&app, &db);
+    let target = PathBuf::from(&path);
+    if !files::is_inside(&root, &target) {
+        return Err(AppError::new(
+            "INVALID_INPUT",
+            "영수증 폴더만 열 수 있어요.",
+            path,
+        ));
+    }
+    files::reveal(&target)
+}
+
 fn open_db(
     data_dir: &std::path::Path,
     app_version: &str,
@@ -109,7 +149,9 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             load_state,
             apply_mutations,
-            backup_now
+            backup_now,
+            save_receipt_files,
+            open_receipt_folder
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

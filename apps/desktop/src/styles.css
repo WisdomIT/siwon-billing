@@ -1,6 +1,8 @@
 /* 사용자: 컴퓨터에 익숙하지 않은 사장님 → 글자·버튼 크게 (AGENTS.md §5) */
 :root {
-  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui, sans-serif;
+  font-family:
+    'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui,
+    sans-serif;
   font-size: 17px;
   line-height: 1.55;
   color: var(--ink);
@@ -1388,4 +1390,27 @@ button.icon-btn {
   display: grid;
   gap: 4px;
   margin-top: 12px;
+}
+
+.saved-bar {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  border-radius: 12px;
+  padding: 12px 16px;
+  margin: 12px 0;
+}
+
+.saved-bar span {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.progress {
+  width: 100%;
+  height: 12px;
+  accent-color: var(--brand);
 }

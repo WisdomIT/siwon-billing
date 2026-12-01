@@ -145,55 +145,60 @@ function footer(s: InvoiceSnapshot): string {
   return parts.length ? `<footer>${parts.join('')}</footer>` : '';
 }
 
-const STYLE = `
-* { box-sizing: border-box; }
-html, body { margin: 0; background: #fff; }
-body {
-  font-family: 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
-  color: #22211e; font-size: 15px; line-height: 1.5;
+/** 영수증 모양. 모든 규칙이 .siwon-receipt 안에만 걸린다 → 앱 화면 안에서 그려도(그림 저장) 섞이지 않는다 */
+export const RECEIPT_CSS = `
+.siwon-receipt {
+  box-sizing: border-box; width: 720px; padding: 40px 44px 36px; background: #fff;
+  font-family: 'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif;
+  color: #22211e; font-size: 15px; line-height: 1.5; text-align: left;
   font-variant-numeric: tabular-nums;
 }
-.sheet { width: 720px; margin: 0 auto; padding: 40px 44px 36px; }
-header .top { display: flex; justify-content: space-between; align-items: center; min-height: 24px; font-size: 13px; color: #5c5a55; }
-.badge { border: 1px solid #b5341f; color: #b5341f; border-radius: 6px; padding: 2px 8px; font-weight: 600; }
-.badge.preview { border-color: #8e8b84; color: #5c5a55; }
-h1 { font-size: 24px; font-weight: 600; margin: 12px 0 4px; }
-h1 .store { color: #b5341f; }
-h1.spaced { text-align: center; letter-spacing: 0.4em; font-size: 26px; }
-.period { text-align: center; margin: 0 0 16px; color: #5c5a55; }
-.to { margin: 4px 0 24px; font-size: 17px; }
-.k { color: #5c5a55; font-size: 13px; margin-right: 8px; }
-.parties { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border-top: 2px solid #22211e; border-bottom: 1px solid #ccc9c2; padding: 12px 0; margin-bottom: 20px; }
-.parties strong { font-size: 17px; }
-h2 { font-size: 14px; font-weight: 600; color: #5c5a55; margin: 0 0 8px; }
-.cal { border-collapse: collapse; margin: 0 0 4px; }
-.cal th, .cal td { width: 44px; height: 36px; text-align: center; font-size: 15px; }
-.cal th { color: #8e8b84; font-weight: 500; font-size: 13px; height: 28px; }
-.cal th:first-child { color: #c62828; }
-.cal .on { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #d9432a; font-weight: 600; }
-.legend { font-size: 13px; color: #5c5a55; margin: 4px 0 0; display: flex; align-items: center; gap: 6px; }
-.legend .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #d9432a; display: inline-block; }
-.notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: #5c5a55; }
-.notes li::before { content: '* '; }
-.days { width: 100%; border-collapse: collapse; font-size: 14px; }
-.days th { font-weight: 500; color: #5c5a55; font-size: 13px; text-align: left; border-bottom: 1px solid #22211e; padding: 6px 8px; }
-.days td { border-bottom: 1px solid #ebe9e4; padding: 5px 8px; }
-.days .note { color: #5c5a55; font-size: 13px; }
-.num { text-align: right; }
-.amounts { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 15px; }
-.amounts th { text-align: left; font-weight: 400; padding: 6px 0; }
-.amounts td { padding: 6px 0; }
-.amounts .detail { color: #5c5a55; padding-left: 12px; }
-.amounts .num { white-space: nowrap; }
-.amounts .r-subtotal th, .amounts .r-subtotal td { border-top: 1px solid #ccc9c2; }
-.amounts .r-total th, .amounts .r-total td { border-top: 1px solid #22211e; font-weight: 600; font-size: 17px; padding-top: 10px; }
-.amounts .r-due th, .amounts .r-due td { border-top: 2px solid #22211e; font-weight: 600; font-size: 20px; padding-top: 12px; }
-.amounts .r-due .num { color: #b5341f; }
-footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #ebe9e4; font-size: 14px; display: grid; gap: 4px; }
+.siwon-receipt * { box-sizing: border-box; }
+.siwon-receipt h1, .siwon-receipt h2, .siwon-receipt p, .siwon-receipt ul { margin: 0; padding: 0; }
+.siwon-receipt table { border-spacing: 0; }
+.siwon-receipt th, .siwon-receipt td { border: 0; background: none; padding: 0; height: auto; font-weight: 400; }
+.siwon-receipt header { padding-bottom: 24px; }
+.siwon-receipt header .top { display: flex; justify-content: space-between; align-items: center; min-height: 24px; font-size: 13px; color: #5c5a55; }
+.siwon-receipt .badge { border: 1px solid #b5341f; color: #b5341f; border-radius: 6px; padding: 2px 8px; font-weight: 600; }
+.siwon-receipt .badge.preview { border-color: #8e8b84; color: #5c5a55; }
+.siwon-receipt h1 { font-size: 24px; font-weight: 600; margin: 12px 0 4px; }
+.siwon-receipt h1 .store { color: #b5341f; }
+.siwon-receipt h1.spaced { text-align: center; letter-spacing: 0.4em; font-size: 26px; }
+.siwon-receipt .period { text-align: center; margin: 0 0 16px; color: #5c5a55; }
+.siwon-receipt .to { margin: 4px 0 0; font-size: 17px; }
+.siwon-receipt .k { color: #5c5a55; font-size: 13px; margin-right: 8px; }
+.siwon-receipt .parties { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; border-top: 2px solid #22211e; border-bottom: 1px solid #ccc9c2; padding: 12px 0; margin-bottom: 0; }
+.siwon-receipt .parties strong { font-size: 17px; }
+.siwon-receipt h2 { font-size: 14px; font-weight: 600; color: #5c5a55; margin: 0 0 8px; }
+.siwon-receipt .cal { border-collapse: collapse; margin: 0 0 4px; }
+.siwon-receipt .cal th, .siwon-receipt .cal td { width: 44px; height: 36px; text-align: center; font-size: 15px; }
+.siwon-receipt .cal th { color: #8e8b84; font-weight: 500; font-size: 13px; height: 28px; }
+.siwon-receipt .cal th:first-child { color: #c62828; }
+.siwon-receipt .cal .on { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 50%; border: 2px solid #d9432a; font-weight: 600; }
+.siwon-receipt .legend { font-size: 13px; color: #5c5a55; margin: 4px 0 0; display: flex; align-items: center; gap: 6px; }
+.siwon-receipt .legend .dot { width: 12px; height: 12px; border-radius: 50%; border: 2px solid #d9432a; display: inline-block; }
+.siwon-receipt .notes { margin: 12px 0 0; padding: 0; list-style: none; font-size: 13px; color: #5c5a55; }
+.siwon-receipt .notes li::before { content: '* '; }
+.siwon-receipt .days { width: 100%; border-collapse: collapse; font-size: 14px; }
+.siwon-receipt .days th { font-weight: 500; color: #5c5a55; font-size: 13px; text-align: left; border-bottom: 1px solid #22211e; padding: 6px 8px; }
+.siwon-receipt .days td { border-bottom: 1px solid #ebe9e4; padding: 5px 8px; }
+.siwon-receipt .days .num { text-align: right; }
+.siwon-receipt .days .note { color: #5c5a55; font-size: 13px; }
+.siwon-receipt .num { text-align: right; }
+.siwon-receipt .amounts { width: 100%; border-collapse: collapse; margin-top: 24px; font-size: 15px; }
+.siwon-receipt .amounts th { text-align: left; font-weight: 400; padding: 6px 0; }
+.siwon-receipt .amounts td { padding: 6px 0; }
+.siwon-receipt .amounts .detail { color: #5c5a55; padding-left: 12px; }
+.siwon-receipt .amounts .num { white-space: nowrap; }
+.siwon-receipt .amounts .r-subtotal th, .siwon-receipt .amounts .r-subtotal td { border-top: 1px solid #ccc9c2; }
+.siwon-receipt .amounts .r-total th, .siwon-receipt .amounts .r-total td { border-top: 1px solid #22211e; font-weight: 600; font-size: 17px; padding-top: 10px; }
+.siwon-receipt .amounts .r-due th, .siwon-receipt .amounts .r-due td { border-top: 2px solid #22211e; font-weight: 600; font-size: 20px; padding-top: 12px; }
+.siwon-receipt .amounts .r-due .num { color: #b5341f; }
+.siwon-receipt footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #ebe9e4; font-size: 14px; display: grid; gap: 4px; }
 `;
 
-/** 완성된 HTML 문서 한 장 */
-export function renderReceiptHtml(s: InvoiceSnapshot, opts: RenderOptions = {}): string {
+/** 영수증 본문 조각: <div class="siwon-receipt">…</div> (RECEIPT_CSS와 함께 쓴다) */
+export function renderReceiptFragment(s: InvoiceSnapshot, opts: RenderOptions = {}): string {
   const kind = receiptKind(s);
   const notes = footnotes(s);
   const notesHtml = notes.length
@@ -203,14 +208,26 @@ export function renderReceiptHtml(s: InvoiceSnapshot, opts: RenderOptions = {}):
     kind === 'statement'
       ? `${dayTable(s)}${notesHtml}`
       : `<h2>배달한 날</h2>${miniCalendar(s)}${notesHtml}`;
-  const title = kind === 'statement' ? '거래명세서' : '영수증';
-  return `<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>${e(s.customer.name)} ${e(s.month)} ${title}</title>
-<style>${STYLE}</style></head>
-<body><div class="sheet">
+  return `<div class="siwon-receipt">
 ${header(s, opts)}
 <main>${body}
 ${amountTable(amountRows(s))}</main>
 ${footer(s)}
-</div></body></html>`;
+</div>`;
+}
+
+/** 완성된 HTML 문서 한 장 (미리보기 iframe용). 글꼴 CSS가 있으면 함께 넣는다 */
+export function renderReceiptHtml(
+  s: InvoiceSnapshot,
+  opts: RenderOptions = {},
+  fontCss = '',
+): string {
+  const title = receiptKind(s) === 'statement' ? '거래명세서' : '영수증';
+  return `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>${e(s.customer.name)} ${e(s.month)} ${title}</title>
+<style>${fontCss}
+html, body { margin: 0; background: #fff; }
+.siwon-receipt { margin: 0 auto; }
+${RECEIPT_CSS}</style></head>
+<body>${renderReceiptFragment(s, opts)}</body></html>`;
 }

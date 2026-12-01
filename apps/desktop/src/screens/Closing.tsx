@@ -2,12 +2,20 @@
  * 마감·영수증 (UX.md): 확인할 것 → 추가금·할인 → 영수증 미리보기 → 발행.
  * 금액은 항상 명령 계층의 스냅샷(엔진 결과). 발행 직전에 자동 백업한다 (STORAGE_BACKUP).
  */
-import type { Command } from '@siwon/commands';
+import type { Command, InvoiceSnapshot } from '@siwon/commands';
 import { renderReceiptHtml } from '@siwon/receipt';
 import { dates, type YM } from '@siwon/engine';
-import { FileCheck2, RotateCcw, Search, TriangleAlert } from 'lucide-react';
+import {
+  Download,
+  FileCheck2,
+  FileDown,
+  FolderOpen,
+  RotateCcw,
+  Search,
+  TriangleAlert,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
-import { backupNow, toBackendError } from '../data/backend';
+import { backupNow, openReceiptFolder, saveReceiptFiles, toBackendError } from '../data/backend';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { matchesCustomer } from './Customers';
@@ -19,6 +27,7 @@ import {
   type ClosingRow,
 } from '../lib/closing';
 import { addMonths, dayLabel, monthLabel, won } from '../lib/format';
+import { filesForMonth, filesForOne, RECEIPT_FONT_CSS } from '../lib/receiptExport';
 import { AdjustmentEditor } from '../ui/AdjustmentEditor';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
@@ -41,6 +50,9 @@ export function Closing({ month }: { month: YM }) {
   const [query, setQuery] = useState('');
   const [issueOpen, setIssueOpen] = useState<ClosingRow[] | null>(null);
   const [reissue, setReissue] = useState<ClosingRow | null>(null);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [saved, setSaved] = useState<{ path: string; text: string } | null>(null);
+  const issuedSnaps = rows.flatMap((r) => (r.issued ? [r.issued] : []));
 
   const visible = rows.filter((r) => matchesCustomer(r.customer, query));
   const selected = rows.find((r) => r.customer.id === selectedId) ?? visible[0] ?? null;
@@ -72,6 +84,39 @@ export function Closing({ month }: { month: YM }) {
         : `${monthLabel(month)} 청구서 ${targets.length}곳 발행`;
     if (await apply(commands, summary)) setIssueOpen(null);
   };
+
+  /** 발행본만 파일로 만든다(미리보기는 저장하지 않음) */
+  const saveFiles = async (
+    make: () => Promise<{ name: string; data: Uint8Array }[]>,
+    text: string,
+  ) => {
+    setSaved(null);
+    setProgress({ done: 0, total: 1 });
+    try {
+      const files = await make();
+      const path = await saveReceiptFiles(month, files);
+      setSaved({ path, text: `${text} (${files.length}개 파일)` });
+      notify(`영수증 파일을 만들었어요: ${text}`);
+    } catch (e) {
+      notify(
+        typeof e === 'object' && e !== null && 'code' in e
+          ? toBackendError(e).message
+          : '영수증 파일을 만들지 못했어요. 앱을 껐다가 다시 열어 주세요.',
+        'error',
+      );
+    } finally {
+      setProgress(null);
+    }
+  };
+
+  const saveOne = (snap: InvoiceSnapshot) =>
+    void saveFiles(() => filesForOne(snap), `${snap.customer.name} ${monthLabel(month)}`);
+
+  const saveMonth = () =>
+    void saveFiles(
+      () => filesForMonth(month, issuedSnaps, (done, total) => setProgress({ done, total })),
+      `${monthLabel(month)} ${issuedSnaps.length}곳`,
+    );
 
   const correctNextMonth = (r: ClosingRow) => {
     const value = r.diff - r.corrected;
@@ -107,7 +152,23 @@ export function Closing({ month }: { month: YM }) {
           <FileCheck2 size={20} aria-hidden />
           {sum.ready.length > 0 ? `발행 전 ${sum.ready.length}곳 모두 발행` : '모두 발행했어요'}
         </button>
+        <button disabled={issuedSnaps.length === 0} onClick={saveMonth}>
+          <FileDown size={20} aria-hidden /> 영수증 파일 만들기 ({issuedSnaps.length}곳)
+        </button>
       </div>
+
+      {saved && (
+        <div className="saved-bar" role="status">
+          <span>
+            저장했어요: {saved.text}
+            <br />
+            <small className="muted">{saved.path}</small>
+          </span>
+          <button onClick={() => void openReceiptFolder(saved.path).catch(() => undefined)}>
+            <FolderOpen size={18} aria-hidden /> 폴더 열기
+          </button>
+        </div>
+      )}
 
       {(sum.warningCount > 0 || sum.errors.length > 0 || sum.changed.length > 0) && (
         <div className="check-box">
@@ -192,6 +253,7 @@ export function Closing({ month }: { month: YM }) {
             onIssue={() => setIssueOpen([selected])}
             onReissue={() => setReissue(selected)}
             onCorrect={() => correctNextMonth(selected)}
+            onSave={() => selected.issued && saveOne(selected.issued)}
           />
         ) : (
           <p className="muted">이 달에 볼 고객이 없어요.</p>
@@ -205,6 +267,14 @@ export function Closing({ month }: { month: YM }) {
           onOk={() => void issue(issueOpen)}
           onCancel={() => setIssueOpen(null)}
         />
+      )}
+      {progress && (
+        <Modal title="영수증 파일 만드는 중" onClose={() => undefined}>
+          <p>
+            잠시만 기다려 주세요… {progress.total > 1 && `${progress.done} / ${progress.total}`}
+          </p>
+          <progress value={progress.done} max={progress.total} className="progress" />
+        </Modal>
       )}
       {reissue && (
         <ReissueDialog
@@ -224,20 +294,22 @@ function Detail({
   onIssue,
   onReissue,
   onCorrect,
+  onSave,
 }: {
   row: ClosingRow;
   month: YM;
   onIssue: () => void;
   onReissue: () => void;
   onCorrect: () => void;
+  onSave: () => void;
 }) {
   const [show, setShow] = useState<'issued' | 'current'>('issued');
   const c = row.customer;
   const html =
     row.issued && (show === 'issued' || !row.current)
-      ? renderReceiptHtml(row.issued)
+      ? renderReceiptHtml(row.issued, {}, RECEIPT_FONT_CSS)
       : row.current
-        ? renderReceiptHtml(row.current, { preview: true })
+        ? renderReceiptHtml(row.current, { preview: true }, RECEIPT_FONT_CSS)
         : null;
   const remaining = row.diff - row.corrected;
 
@@ -253,9 +325,14 @@ function Detail({
           </button>
         )}
         {row.invoice && (
-          <button onClick={onReissue}>
-            <RotateCcw size={18} aria-hidden /> 다시 발행
-          </button>
+          <>
+            <button onClick={onSave}>
+              <Download size={18} aria-hidden /> 파일로 저장
+            </button>
+            <button onClick={onReissue}>
+              <RotateCcw size={18} aria-hidden /> 다시 발행
+            </button>
+          </>
         )}
       </div>
 
