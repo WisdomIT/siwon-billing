@@ -193,6 +193,21 @@ describe('명령 검증', () => {
     rejects([{ type: 'settings.update', key: 'rounding_unit', value: '50' }], /끝전/);
     rejects([{ type: 'settings.update', key: 'same_day_cutoff', value: '9시' }], /09:00/);
     rejects([{ type: 'settings.update', key: 'nope' as never, value: '1' }], /설정 항목/);
+    rejects(
+      [{ type: 'settings.update', key: 'dismissed_holidays', value: '2026-12-25,25일' }],
+      /공휴일/,
+    );
+    const s = baseSession();
+    s.run([
+      {
+        type: 'settings.update',
+        key: 'dismissed_holidays',
+        value: '2026-12-25, 2026-10-09,2026-12-25',
+      },
+    ]);
+    expect(s.state.settings.find((r) => r.key === 'dismissed_holidays')?.value).toBe(
+      '2026-10-09,2026-12-25',
+    );
   });
 
   it('batch 안에서 하나라도 틀리면 아무것도 적용하지 않는다', () => {

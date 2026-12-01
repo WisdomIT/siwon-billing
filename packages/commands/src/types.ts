@@ -123,7 +123,13 @@ export type Command =
 export type CommandType = Command['type'];
 
 export type SettingKey =
-  'store_name' | 'store_phone' | 'same_day_cutoff' | 'rounding_unit' | 'auto_lock' | 'backup_dir';
+  | 'store_name'
+  | 'store_phone'
+  | 'same_day_cutoff'
+  | 'rounding_unit'
+  | 'auto_lock'
+  | 'backup_dir'
+  | 'dismissed_holidays';
 
 /** 한 번의 '적용'. 실행 취소 단위 */
 export interface Batch {

@@ -35,6 +35,7 @@ export const SETTING_DEFAULTS: Record<SettingKey, string> = {
   rounding_unit: '0',
   auto_lock: '1',
   backup_dir: '',
+  dismissed_holidays: '',
 };
 
 export function getSetting(state: DbState, key: SettingKey): string {

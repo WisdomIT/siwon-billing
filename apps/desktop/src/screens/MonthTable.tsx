@@ -1,0 +1,355 @@
+/**
+ * 월 표 (UX.md 메인 화면): 행 = 고객, 열 = 날짜. 금액은 엔진 결과만 쓴다.
+ * 가정 칸: 클릭/Space로 켜기·끄기. 회사 칸: 클릭/숫자 키로 수량 입력.
+ * 오른쪽 클릭: 이날만 단가·문구·메모. 날짜 머리 클릭: 가게 일정.
+ * 키보드: 방향키 이동, Space/Enter, 숫자, Ctrl+Z.
+ */
+import type { Command, CustomerRow } from '@siwon/commands';
+import { dates, type YM } from '@siwon/engine';
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { localClock } from '../data/dataStore';
+import { useData } from '../data/useData';
+import { baseQuantityOn, monthView, quantityText, unitText, type CellView } from '../lib/cells';
+import { WEEKDAY_KO, dayLabel, daysOfMonth, won } from '../lib/format';
+import { useApply } from '../ui/apply';
+import { CellDialog } from '../ui/CellDialog';
+
+interface Props {
+  month: YM;
+  onOpenStoreDay: (date: string) => void;
+  onOpenCustomer: (id: number) => void;
+}
+
+interface Editing {
+  r: number;
+  c: number;
+  value: string;
+  /** 클릭/Enter로 열면 기존 값 전체 선택(덮어쓰기), 숫자 키로 열면 이어 쓰기 */
+  select: boolean;
+}
+
+export function activeCustomers(customers: readonly CustomerRow[]): CustomerRow[] {
+  return customers
+    .filter((c) => !c.archived_at)
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+}
+
+export function MonthTable({ month, onOpenStoreDay, onOpenCustomer }: Props) {
+  const state = useData();
+  const { apply } = useApply();
+  const today = localClock().today;
+  const days = useMemo(() => daysOfMonth(month), [month]);
+  const customers = useMemo(() => activeCustomers(state.customers), [state.customers]);
+  const views = useMemo(
+    () => customers.map((c) => monthView(state, c, month, days)),
+    [state, customers, month, days],
+  );
+  const holidays = useMemo(
+    () => new Map(state.holidays.map((h) => [h.date, h.name])),
+    [state.holidays],
+  );
+  const storeDays = useMemo(
+    () => new Map(state.store_days.map((s) => [s.date, s])),
+    [state.store_days],
+  );
+
+  const [focus, setFocus] = useState({ r: 0, c: Math.max(0, days.indexOf(today)) });
+  const [editing, setEditing] = useState<Editing | null>(null);
+  const [dialog, setDialog] = useState<{ customer: CustomerRow; date: string } | null>(null);
+  const cellRefs = useRef(new Map<string, HTMLButtonElement>());
+  const cancelEdit = useRef(false);
+  // 입력칸이 닫힌 뒤(칸 버튼이 다시 그려진 뒤) 초점을 돌려줄 칸
+  const refocus = useRef<string | null>(null);
+  useEffect(() => {
+    if (editing || !refocus.current) return;
+    cellRefs.current.get(refocus.current)?.focus();
+    refocus.current = null;
+  }, [editing, state]);
+
+  const moveFocus = (r: number, c: number) => {
+    const nr = Math.min(Math.max(r, 0), customers.length - 1);
+    const nc = Math.min(Math.max(c, 0), days.length - 1);
+    setFocus({ r: nr, c: nc });
+    cellRefs.current.get(`${nr}-${nc}`)?.focus();
+  };
+
+  const setQuantity = async (customer: CustomerRow, date: string, q: number) => {
+    const o = state.day_overrides.find((x) => x.customer_id === customer.id && x.date === date);
+    const base = baseQuantityOn(state, customer.id, date);
+    const label = `${customer.name} ${dayLabel(date, false)}`;
+    let cmd: Command | null;
+    let summary: string;
+    if (q === base) {
+      summary = `${label} 원래대로`;
+      if (!o) cmd = null;
+      else if (o.unit_price !== null) {
+        // 단가·문구는 남기고 수량만 원래대로
+        cmd = {
+          type: 'dayOverride.set',
+          customerId: customer.id,
+          date,
+          unitPrice: o.unit_price,
+          ...(o.public_note && { publicNote: o.public_note }),
+          ...(o.internal_memo && { internalMemo: o.internal_memo }),
+        };
+      } else cmd = { type: 'dayOverride.clear', customerId: customer.id, date };
+    } else {
+      summary =
+        q === 0
+          ? `${label} 빼기`
+          : base === 0
+            ? `${label} ${unitText(customer, q)} 추가`
+            : `${label} ${unitText(customer, q)}`;
+      cmd = {
+        type: 'dayOverride.set',
+        customerId: customer.id,
+        date,
+        quantity: q,
+        ...(o?.unit_price != null && { unitPrice: o.unit_price }),
+        ...(o?.public_note && { publicNote: o.public_note }),
+        ...(o?.internal_memo && { internalMemo: o.internal_memo }),
+      };
+    }
+    if (cmd) await apply([cmd], summary);
+  };
+
+  const toggle = (customer: CustomerRow, cell: CellView) =>
+    setQuantity(customer, cell.date, cell.quantity > 0 ? 0 : Math.max(1, cell.patternQuantity));
+
+  const activate = (r: number, c: number, initial?: string) => {
+    const customer = customers[r];
+    const cell = views[r]?.cells[c];
+    if (!customer || !cell) return;
+    if (customer.type === 'household' && initial === undefined) void toggle(customer, cell);
+    else
+      setEditing({
+        r,
+        c,
+        value: initial ?? (cell.quantity ? String(cell.quantity) : ''),
+        select: initial === undefined,
+      });
+  };
+
+  const commitEdit = async () => {
+    if (!editing) return;
+    const { r, c, value } = editing;
+    refocus.current = `${r}-${c}`;
+    setEditing(null);
+    const customer = customers[r];
+    const cell = views[r]?.cells[c];
+    if (!customer || !cell) return;
+    const q = value.trim() === '' ? 0 : Number(value);
+    if (!Number.isInteger(q) || q < 0) return;
+    if (q !== cell.quantity) await setQuantity(customer, cell.date, q);
+  };
+
+  const onCellKey = (e: KeyboardEvent<HTMLButtonElement>, r: number, c: number) => {
+    const moves: Record<string, [number, number]> = {
+      ArrowUp: [-1, 0],
+      ArrowDown: [1, 0],
+      ArrowLeft: [0, -1],
+      ArrowRight: [0, 1],
+    };
+    const mv = moves[e.key];
+    if (mv) {
+      e.preventDefault();
+      moveFocus(r + mv[0], c + mv[1]);
+    } else if (e.key === ' ' || e.key === 'Enter') {
+      e.preventDefault();
+      activate(r, c);
+    } else if (/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      activate(r, c, e.key);
+    } else if (e.key === 'Backspace' || e.key === 'Delete') {
+      e.preventDefault();
+      const customer = customers[r];
+      const cell = views[r]?.cells[c];
+      if (customer && cell && cell.quantity > 0) void setQuantity(customer, cell.date, 0);
+    }
+  };
+
+  if (customers.length === 0) {
+    return (
+      <div className="empty">
+        <p>아직 등록한 고객이 없어요.</p>
+        <p className="muted">왼쪽의 [+ 새 고객]을 눌러 첫 고객을 등록해 주세요.</p>
+      </div>
+    );
+  }
+
+  const grand = views.reduce((s, v) => s + (v.result?.draft.total ?? 0), 0);
+
+  return (
+    <div className="table-wrap">
+      <table className="month-table">
+        <thead>
+          <tr>
+            <th className="name-col">고객</th>
+            {days.map((d) => {
+              const wd = dates.weekdayOf(d);
+              const sd = storeDays.get(d);
+              const hol = holidays.get(d);
+              return (
+                <th
+                  key={d}
+                  className={[
+                    'day-head',
+                    wd === 'sat' || wd === 'sun' ? 'weekend' : '',
+                    hol ? 'holiday' : '',
+                    d === today ? 'today' : '',
+                    sd ? `store-${sd.kind}` : '',
+                  ].join(' ')}
+                >
+                  <button
+                    onClick={() => onOpenStoreDay(d)}
+                    title={`${dayLabel(d)}${hol ? ` ${hol}` : ''} — 눌러서 이날 가게 일정(쉼·옮김) 정하기`}
+                  >
+                    <span className="day-num">{Number(d.slice(8))}</span>
+                    <span className="day-wd">{WEEKDAY_KO[wd]}</span>
+                    {sd && <span className="day-mark">{sd.kind === 'closed' ? '쉼' : '옮김'}</span>}
+                    {!sd && hol && <span className="day-mark hol">휴</span>}
+                  </button>
+                </th>
+              );
+            })}
+            <th className="total-col">합계</th>
+          </tr>
+        </thead>
+        <tbody>
+          {customers.map((customer, r) => {
+            const v = views[r];
+            if (!v) return null;
+            const count = v.cells.reduce((s, c) => s + c.quantity, 0);
+            return (
+              <tr key={customer.id}>
+                <th className="name-col">
+                  <button className="link" onClick={() => onOpenCustomer(customer.id)}>
+                    {customer.name}
+                  </button>
+                  <span className="kind">{customer.type === 'company' ? '회사' : '가정'}</span>
+                </th>
+                {v.cells.map((cell, c) => {
+                  const isEditing = editing?.r === r && editing.c === c;
+                  const cls = [
+                    'cell',
+                    cell.overridden ? 'overridden' : '',
+                    cell.closed ? 'closed' : '',
+                    cell.movedIn ? 'moved' : '',
+                    cell.movedOut ? 'moved-out' : '',
+                    cell.date === today ? 'today' : '',
+                  ].join(' ');
+                  return (
+                    <td key={cell.date} className={cls}>
+                      {isEditing ? (
+                        <input
+                          className="cell-input"
+                          autoFocus
+                          onFocus={(e) => {
+                            const el = e.currentTarget;
+                            if (editing.select) el.select();
+                            else el.setSelectionRange(el.value.length, el.value.length);
+                          }}
+                          inputMode="numeric"
+                          value={editing.value}
+                          aria-label={`${customer.name} ${dayLabel(cell.date)} 수량`}
+                          onChange={(e) =>
+                            setEditing({
+                              r,
+                              c,
+                              value: e.target.value.replace(/[^0-9]/g, ''),
+                              select: false,
+                            })
+                          }
+                          onKeyDown={(e) => {
+                            // 저장은 onBlur 한 곳에서만 (Enter 후 blur로 두 번 저장되지 않게)
+                            // preventDefault: Enter가 포커스를 돌려받은 칸 버튼을 다시 누르지 않게
+                            if (e.key === 'Enter') {
+                              e.preventDefault();
+                              e.currentTarget.blur();
+                            }
+                            if (e.key === 'Escape') {
+                              e.preventDefault();
+                              cancelEdit.current = true;
+                              e.currentTarget.blur();
+                            }
+                          }}
+                          onBlur={() => {
+                            if (cancelEdit.current) {
+                              cancelEdit.current = false;
+                              refocus.current = `${r}-${c}`;
+                              setEditing(null);
+                            } else void commitEdit();
+                          }}
+                        />
+                      ) : (
+                        <button
+                          ref={(el) => {
+                            if (el) cellRefs.current.set(`${r}-${c}`, el);
+                            else cellRefs.current.delete(`${r}-${c}`);
+                          }}
+                          tabIndex={focus.r === r && focus.c === c ? 0 : -1}
+                          title={cell.reasons.join('\n')}
+                          aria-label={`${customer.name} ${dayLabel(cell.date)}: ${unitText(customer, cell.quantity)}`}
+                          onFocus={() => setFocus({ r, c })}
+                          onClick={() => activate(r, c)}
+                          onKeyDown={(e) => onCellKey(e, r, c)}
+                          onContextMenu={(e) => {
+                            e.preventDefault();
+                            setDialog({ customer, date: cell.date });
+                          }}
+                        >
+                          {quantityText(customer, cell.quantity)}
+                          {cell.warning && <span className="dot" aria-hidden />}
+                        </button>
+                      )}
+                    </td>
+                  );
+                })}
+                <td className="total-col">
+                  {v.error ? (
+                    <span className="warn small">{v.error}</span>
+                  ) : (
+                    <>
+                      <span className="small">
+                        {count}
+                        {customer.unit_label}
+                      </span>
+                      <strong>{won(v.result?.draft.total ?? 0)}</strong>
+                    </>
+                  )}
+                </td>
+              </tr>
+            );
+          })}
+        </tbody>
+        <tfoot>
+          <tr>
+            <th className="name-col">합계 금액</th>
+            <td colSpan={days.length} />
+            <td className="total-col">
+              <strong>{won(grand)}</strong>
+            </td>
+          </tr>
+        </tfoot>
+      </table>
+      <ul className="legend">
+        <li>
+          <span className="sw overridden" /> 이날만 바꾼 칸
+        </li>
+        <li>
+          <span className="sw closed" /> 가게 쉬어서 빠진 칸
+        </li>
+        <li>
+          <span className="sw moved" /> 다른 날에서 옮겨 온 칸
+        </li>
+        <li>
+          <span className="sw warn-dot" /> 확인이 필요한 칸
+        </li>
+        <li className="muted">칸을 오른쪽 클릭하면 이날만 단가·메모를 바꿀 수 있어요.</li>
+      </ul>
+      {dialog && (
+        <CellDialog customer={dialog.customer} date={dialog.date} onClose={() => setDialog(null)} />
+      )}
+    </div>
+  );
+}

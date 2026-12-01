@@ -84,6 +84,7 @@ fn open_db(
             &stamp(),
         )
     })?;
+    db::load_bundled_holidays(&mut conn)?;
     Ok(conn)
 }
 

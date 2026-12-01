@@ -512,6 +512,61 @@ pub fn apply_mutations(
     Ok(next)
 }
 
+/// 앱에 포함된 연도별 공휴일 (data/holidays). 새 연도 파일이 추가되면 업데이트 후 자동 적재.
+pub const BUNDLED_HOLIDAYS: &[(&str, &str)] = &[
+    ("2026", include_str!("../../../../data/holidays/2026.json")),
+    ("2027", include_str!("../../../../data/holidays/2027.json")),
+];
+
+#[derive(Deserialize)]
+struct HolidayIn {
+    date: String,
+    name: String,
+}
+
+/// 아직 적재하지 않은 연도의 공휴일을 `holidays`에 넣는다(source='bundled').
+/// 이미 있는 날짜(사장님이 직접 넣은 것 포함)는 건드리지 않는다. 한 번 적재한 연도는
+/// `meta.holidays_loaded`에 남겨, 사장님이 지운 공휴일이 다시 생기지 않게 한다.
+pub fn load_bundled_holidays(conn: &mut Connection) -> Result<usize, AppError> {
+    let err = sql_err("HOLIDAYS_FAILED", MSG_OPEN);
+    let loaded: String = conn
+        .query_row(
+            "SELECT value FROM meta WHERE key='holidays_loaded'",
+            [],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(&err)?
+        .unwrap_or_default();
+    let mut years: Vec<String> = loaded
+        .split(',')
+        .filter(|s| !s.is_empty())
+        .map(str::to_string)
+        .collect();
+    let tx = conn.transaction().map_err(&err)?;
+    let mut inserted = 0;
+    for (year, json) in BUNDLED_HOLIDAYS {
+        if years.iter().any(|y| y == year) {
+            continue;
+        }
+        let list: Vec<HolidayIn> = serde_json::from_str(json).map_err(|e| {
+            AppError::new("HOLIDAYS_FAILED", MSG_OPEN, format!("holidays {year}: {e}"))
+        })?;
+        for h in list {
+            inserted += tx
+                .execute(
+                    "INSERT INTO holidays(date, name, source) VALUES (?1, ?2, 'bundled') ON CONFLICT(date) DO NOTHING",
+                    [&h.date, &h.name],
+                )
+                .map_err(&err)?;
+        }
+        years.push((*year).to_string());
+    }
+    set_meta(&tx, "holidays_loaded", &years.join(",")).map_err(&err)?;
+    tx.commit().map_err(&err)?;
+    Ok(inserted)
+}
+
 /// 백업 파일 이름에 쓰는 사유: 영문 소문자·숫자·`.`·`-`만
 fn clean_reason(reason: &str) -> String {
     let s: String = reason
@@ -627,6 +682,51 @@ mod tests {
         json!({"seq": seq, "batch_id": format!("b{seq}"), "type": "customer.create", "summary": "",
                "payload_json": "{}", "inverse_json": "[]", "origin": "ui", "retroactive": 0,
                "undone_at": null, "redo_dropped_at": null, "created_at": "2026-12-01T10:00:00+09:00"})
+    }
+
+    #[test]
+    fn bundled_holidays_load_once_and_keep_manual() {
+        let mut conn = fresh();
+        conn.execute(
+            "INSERT INTO holidays(date, name, source) VALUES ('2026-12-25', '가게 행사', 'manual')",
+            [],
+        )
+        .unwrap();
+        let n = load_bundled_holidays(&mut conn).unwrap();
+        assert!(n > 30, "{n}");
+        let name: String = conn
+            .query_row(
+                "SELECT name FROM holidays WHERE date='2026-12-25'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(name, "가게 행사");
+        // 사장님이 지운 공휴일은 다시 생기지 않는다
+        conn.execute("DELETE FROM holidays WHERE date='2026-01-01'", [])
+            .unwrap();
+        assert_eq!(load_bundled_holidays(&mut conn).unwrap(), 0);
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM holidays WHERE date='2026-01-01'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+
+    #[test]
+    fn bundled_holiday_files_are_valid() {
+        for (year, json) in BUNDLED_HOLIDAYS {
+            let list: Vec<HolidayIn> = serde_json::from_str(json).unwrap();
+            assert!(!list.is_empty());
+            for h in list {
+                assert!(h.date.starts_with(&format!("{year}-")), "{}", h.date);
+                assert_eq!(h.date.len(), 10);
+                assert!(!h.name.trim().is_empty());
+            }
+        }
     }
 
     #[test]

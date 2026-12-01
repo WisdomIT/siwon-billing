@@ -20,6 +20,9 @@ export {
 export {
   SETTING_DEFAULTS,
   computeMonth,
+  customerRules,
+  storeRules,
+  roundingUnitOf,
   getSetting,
   issuedMonthsOf,
   lockedThroughOf,

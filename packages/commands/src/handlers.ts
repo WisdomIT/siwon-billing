@@ -215,6 +215,11 @@ function settingValue(key: SettingKey, value: unknown): string {
       return oneOf(v, ['0', '1'], '지난 날짜 보호');
     case 'backup_dir':
       return optionalText(v, '백업 폴더', 1000) ?? '';
+    case 'dismissed_holidays': {
+      // "공휴일인데 쉬나요?"에 '배달함'으로 답한 날짜들 (쉼표로 구분, 정렬·중복 제거)
+      const list = v ? v.split(',').map((d) => ymd(d.trim(), '공휴일')) : [];
+      return [...new Set(list)].sort().join(',');
+    }
   }
 }
 
@@ -699,6 +704,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
           'rounding_unit',
           'auto_lock',
           'backup_dir',
+          'dismissed_holidays',
         ] as const,
         '설정 항목',
       );
