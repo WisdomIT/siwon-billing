@@ -56,14 +56,14 @@
 - [x] M0 자동 업데이트 연결: `tauri-plugin-updater`·`tauri-plugin-process`, 시작 30초 후·6시간마다 확인, 안내 창(`apps/desktop/src/updater/`)
 - [x] M0 `ci.yml`, `release.yml`, 버전 동기화(`pnpm release:version`)·검사(`pnpm check:versions`)·CHANGELOG 추출 스크립트, PR 템플릿, CHANGELOG
 - [x] M0 업데이터 서명 키 생성(`~/.tauri/siwon-billing.key`), Secrets 등록, 공개키 반영
-- [ ] M0 `main`/`dev` 브랜치 보호 규칙 (CI 첫 실행 후 필수 체크 이름 확정 뒤)
+- [x] M0 `main`/`dev` 브랜치 보호: PR 필수(승인 0명), CI 필수, force push·삭제 금지. 관리자는 우회 가능(릴리즈 버전 커밋을 `dev`에 push하기 위함)
 - [ ] M0 v0.1.0 → v0.1.1 릴리즈로 앱 내 자동 업데이트 실제 동작 확인
 - [ ] M1 계산 엔진
 
 ## 5. 다음 할 일 (순서대로)
 
 1. **서명 키(사람이 직접)**: `pnpm --filter desktop tauri signer generate -w ~/.tauri/siwon-billing.key` → `gh secret set TAURI_SIGNING_PRIVATE_KEY < ~/.tauri/siwon-billing.key`, 비밀번호는 `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` → 공개키(`~/.tauri/siwon-billing.key.pub` 내용)를 `apps/desktop/src-tauri/tauri.conf.json`의 `plugins.updater.pubkey`에 반영. **완료(2026-12-01).** 개인키·비밀번호는 두 곳 이상에 보관할 것.
-2. 브랜치 보호: `main`·`dev` PR 필수, CI(`lint · typecheck · test`, `cargo fmt · clippy · test`) 필수, force push 금지.
+2. ~~브랜치 보호~~ 완료. 필수 체크: `lint · typecheck · test`, `cargo fmt · clippy · test` (+ `main`은 Windows 빌드 리허설). 잡 이름을 바꾸면 보호 규칙도 같이 바꿀 것.
 3. `pnpm release:version 0.1.0` → `dev → main` PR(merge commit) → 초안 Release 점검·게시 → 부모님 PC(또는 테스트 PC)에 설치.
 4. 0.1.1 릴리즈 → 설치된 0.1.0에서 업데이트 안내·설치·재시작 확인. **이것이 M0 완료 조건.**
 5. **M1**: `packages/engine` 타입 정의 → `TEST_CASES.md`를 vitest로(먼저 실패 상태) → `resolveVersion` → `buildCalendar` → `buildChargeLines` → `buildInvoiceDraft`.
