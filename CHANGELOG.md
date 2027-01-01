@@ -9,6 +9,7 @@
 
 ### 사장님께
 
+- 설정 > 기준 가격에 [가격 한꺼번에 올리기]가 생겼어요. 얼마씩(원 또는 %) 언제부터 올릴지 정하면 모든 가격의 새 가격을 미리 보여 주고, 한 번에 적용해요. [실행 취소] 한 번으로 모두 되돌릴 수 있어요.
 - 새 기준 가격을 만들 때 가격을 제안해 줘요. 같은 국·주 횟수의 가격에서 반찬 1개당 4,000원을 더하거나 뺀 값이에요. 제안은 참고용이고, 가격은 직접 확인한 뒤 추가돼요.
 - 가격표(국·반찬 개수와 주 횟수별 가격 10가지, 회사 기본 6,500원)가 기준 가격에 기본으로 들어 있어요. 설정 > 기준 가격에서 표로 볼 수 있어요.
 - 고객의 배달 요일을 정하면 그 횟수에 맞는 기준 가격만 먼저 보여요. 요일을 바꾸면 같은 국·반찬의 새 횟수 가격이 미리 선택돼요.
@@ -22,6 +23,7 @@
 
 ### 개발
 
+- `lib/raise.ts`(`raisedPrice`·`raiseRows`·`raiseCommands`), `screens/PriceRaise.tsx`. 새 명령 없음(기존 가격 명령 묶음), TC57~TC60
 - `lib/planSuggest.ts`의 `suggestPlanPrice`·`sidePriceOf`(순수 함수), 설정 `side_price`(기본 4000)
 - 마이그레이션 0005: `price_plans`에 `kind`·`soup_count`·`side_count`·`per_week`, 가격표 11줄 추가, 예전 기준 가격과 그것을 고른 고객 단가는 삭제(`meta.undo_floor_seq`로 그 전 기록은 실행 취소 대상에서 제외). `plan.create`·`plan.update`에 구성 칸(`DEFAULT_PLANS`, `compositionName`)
 - 화면: 설정 > 기준 가격의 가정 가격표, `PricePicker`의 `customerType`·`perWeek`, `lib/prices.ts`의 `planForCount`. 처음 설정 화면은 가게 정보만 받음(첫 실행 조건 = `command_log`가 비어 있음)

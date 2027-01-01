@@ -11,7 +11,7 @@ import {
   type PricePlanRow,
 } from '@siwon/commands';
 import { resolveVersion } from '@siwon/engine';
-import { Pencil, Plus } from 'lucide-react';
+import { Pencil, Plus, TrendingUp } from 'lucide-react';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
@@ -26,6 +26,7 @@ import { activePlans, isComposed, planPriceOn, priceOn } from '../lib/prices';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
 import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
+import { PriceRaise } from './PriceRaise';
 
 export function PlanSettings() {
   const state = useData();
@@ -40,6 +41,7 @@ export function PlanSettings() {
     mode: 'menu' | 'price' | 'name';
   } | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  const [raising, setRaising] = useState(false);
 
   const plans = activePlans(state);
   const archived = state.price_plans.filter((p) => p.archived_at);
@@ -122,6 +124,11 @@ export function PlanSettings() {
   return (
     <>
       <h3>기준 가격 (1회·1인분 가격)</h3>
+      <div className="row-actions start">
+        <button disabled={plans.length === 0 && !storeBase} onClick={() => setRaising(true)}>
+          <TrendingUp size={18} aria-hidden /> 가격 한꺼번에 올리기
+        </button>
+      </div>
       <p className="muted">
         고객마다 이 중 하나를 선택해요. 가격을 바꾸면 그 기준 가격을 선택한 고객 모두에게 시작일부터
         적용돼요.
@@ -185,8 +192,9 @@ export function PlanSettings() {
                           >
                             <strong>{price === null ? '—' : won(price)}</strong>
                             <span className="muted small">
-                              {n > 0 ? `${n}곳` : ' '}
-                              {upcoming(p.id).length > 0 ? ' · 변경 예정' : ''}
+                              {[n > 0 ? `${n}곳` : '', upcoming(p.id).length > 0 ? '변경 예정' : '']
+                                .filter(Boolean)
+                                .join(' · ') || ' '}
                             </span>
                           </button>
                         </td>
@@ -335,6 +343,7 @@ export function PlanSettings() {
           기준 가격을 선택하지 않은 고객은 가게 기본 단가 {won(storeBase)}를 따라요.
         </p>
       )}
+      {raising && <PriceRaise onClose={() => setRaising(false)} />}
       {editing?.mode === 'menu' && (
         <Modal
           title={editing.plan.name}

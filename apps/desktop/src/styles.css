@@ -1676,3 +1676,39 @@ button.icon-btn {
 .side-price input.count.wide {
   width: 120px;
 }
+
+/* 가격 한꺼번에 올리기 (#24) */
+.raise-table {
+  margin: 12px 0;
+}
+
+.raise-table tr.off td {
+  color: var(--muted, #888);
+}
+
+.raise-table label.check {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+}
+
+input.price-edit {
+  width: 110px;
+  text-align: right;
+}
+
+.raise-round {
+  gap: 16px;
+  margin-bottom: 8px;
+}
+
+.raise-round label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 0.92rem;
+}
+
+.raise-summary {
+  margin: 8px 0;
+}
