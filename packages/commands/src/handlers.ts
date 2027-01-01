@@ -56,7 +56,7 @@ function quantitiesRow(q: unknown): Pick<PatternVersionRow, Weekday> {
 const QUANTITY_MODES: readonly QuantityMode[] = ['fixed', 'daily'];
 
 function quantityMode(value: unknown): QuantityMode {
-  return oneOf(value, QUANTITY_MODES, '수량을 정하는 방식');
+  return oneOf(value, QUANTITY_MODES, '인원 방식');
 }
 
 /** 그날 이 고객에게 적용되는 방식 (버전이 없으면 fixed) */
@@ -81,7 +81,7 @@ function assertAllEntered(state: DbState, customer: CustomerRow, month: YM, toda
   const shown = missing.slice(0, 5).map(md).join(', ') + (missing.length > 5 ? ' …' : '');
   throw new CommandError(
     'UNCONFIRMED_DAYS',
-    `${customer.name}: 주문 수량을 안 적은 날이 ${missing.length}일 있어요 (${shown}). 그날 수량을 적은 뒤 발행해 주세요. 주문이 없던 날은 0을 적어 주세요.`,
+    `${customer.name}: 인원 미입력 ${missing.length}일 (${shown}). 입력 후 발행해 주세요. 주문이 없던 날은 0을 입력해 주세요.`,
     missing.join(','),
   );
 }

@@ -126,7 +126,7 @@ export function MonthTable({
       const label = `${customer.name} ${dayLabel(date, false)}`;
       await apply(
         [entryCommand(state, customer.id, date, q)],
-        q === 0 ? `${label} 주문 없음` : `${label} ${unitText(customer, q)}`,
+        q === 0 ? `${label} 주문 없음` : `${label} 인원 ${q}명`,
       );
       return;
     }
@@ -274,7 +274,7 @@ export function MonthTable({
             disabled={missingTotal === 0 && !onlyMissing}
             onClick={() => setOnlyMissing((v) => !v)}
           >
-            인분 안 적은 곳만{missingTotal > 0 ? ` (${missingTotal}일)` : ''}
+            인원 미입력만{missingTotal > 0 ? ` (${missingTotal}일)` : ''}
           </button>
         )}
         <span className="muted">
@@ -343,9 +343,9 @@ export function MonthTable({
                       </button>
                       <span className="kind">
                         {customer.type === 'company' ? '회사' : '가정'}
-                        {daily ? ' · 매일' : ''}
+                        {daily ? ' · 당일 주문' : ''}
                       </span>
-                      {missing > 0 && <span className="missing-badge">안 적음 {missing}일</span>}
+                      {missing > 0 && <span className="missing-badge">미입력 {missing}일</span>}
                     </th>
                     {v.cells.map((cell, c) => {
                       const isEditing = editing?.r === r && editing.c === c;
@@ -412,9 +412,7 @@ export function MonthTable({
                               tabIndex={focus.r === r && focus.c === c ? 0 : -1}
                               title={cell.reasons.join('\n')}
                               aria-label={`${customer.name} ${dayLabel(cell.date)}: ${
-                                cell.unconfirmed
-                                  ? '인분 안 적음'
-                                  : unitText(customer, cell.quantity)
+                                cell.unconfirmed ? '인원 미입력' : unitText(customer, cell.quantity)
                               }`}
                               onFocus={() => setFocus({ r, c })}
                               onClick={() => activate(r, c)}
@@ -479,7 +477,7 @@ export function MonthTable({
         </li>
         {anyDaily && (
           <li>
-            <span className="sw missing" /> 인분을 안 적은 칸
+            <span className="sw missing" /> 인원 미입력 칸
           </li>
         )}
         <li className="muted">칸을 오른쪽 클릭하면 이날만 단가·메모를 바꿀 수 있어요.</li>

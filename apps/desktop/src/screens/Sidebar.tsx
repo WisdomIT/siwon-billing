@@ -39,7 +39,7 @@ export function Sidebar({ month, onOpenStoreDay, onOpenPayments, onOpenOrders }:
           <button className="todo todo-link" onClick={() => onOpenOrders(today)}>
             <ClipboardPen size={18} aria-hidden className="icon" />
             <span>
-              오늘 인분 안 적은 곳 <strong>{dueToday.length}곳</strong>
+              오늘 인원 미입력 <strong>{dueToday.length}곳</strong>
             </span>
           </button>
         )}
@@ -47,7 +47,7 @@ export function Sidebar({ month, onOpenStoreDay, onOpenPayments, onOpenOrders }:
           <button className="todo todo-link urgent" onClick={() => onOpenOrders(overdue[0]!.date)}>
             <TriangleAlert size={18} aria-hidden className="icon" />
             <span>
-              인분을 빠뜨린 날 <strong>{overdueDays}일</strong>
+              인원 미입력 <strong>{overdueDays}일</strong>
               <span className="muted small"> ({shortDay(overdue[0].date)}부터)</span>
             </span>
           </button>

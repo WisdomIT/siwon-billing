@@ -109,7 +109,7 @@ describe('매일 주문받는 곳 — 화면 계산', () => {
     expect(cell(2)).toMatchObject({ dailySlot: true, unconfirmed: false, quantity: 0 });
     expect(cellText(b, cell(2))).toBe('0');
     expect(cell(3)).toMatchObject({ dailySlot: true, unconfirmed: true, quantity: 0 });
-    expect(cell(3).reasons.join(' ')).toContain('안 적었어요');
+    expect(cell(3).reasons.join(' ')).toContain('인원 미입력');
     expect(cell(5)).toMatchObject({ dailySlot: false, unconfirmed: false });
     expect(cellText(b, cell(5))).toBe('');
     expect(v.result?.draft.total).toBe(6500 * 32);
