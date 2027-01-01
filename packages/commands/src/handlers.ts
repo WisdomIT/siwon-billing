@@ -296,6 +296,8 @@ function settingValue(key: SettingKey, value: unknown): string {
       const list = v ? v.split(',').map((d) => ymd(d.trim(), '공휴일')) : [];
       return [...new Set(list)].sort().join(',');
     }
+    case 'side_price':
+      return String(int(Number(v), '반찬 1개 추가 가격', { min: 0, max: MAX_PRICE }));
   }
 }
 
@@ -936,6 +938,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
           'auto_lock',
           'backup_dir',
           'dismissed_holidays',
+          'side_price',
         ] as const,
         '설정 항목',
       );

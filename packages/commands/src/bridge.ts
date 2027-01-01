@@ -39,6 +39,7 @@ export const SETTING_DEFAULTS: Record<SettingKey, string> = {
   auto_lock: '1',
   backup_dir: '',
   dismissed_holidays: '',
+  side_price: '4000',
 };
 
 export function getSetting(state: DbState, key: SettingKey): string {
