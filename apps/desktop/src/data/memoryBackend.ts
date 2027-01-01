@@ -5,6 +5,7 @@
  */
 import {
   applyMutations,
+  defaultPlanRows,
   emptyState,
   mutationKey,
   nextSeq,
@@ -21,6 +22,8 @@ function seed(): void {
   seeded = true;
   state = {
     ...state,
+    // 실제 DB는 마이그레이션 0005가 가격표를 넣는다
+    ...defaultPlanRows('2026-12-01T09:00:00+09:00'),
     holidays: [
       { date: '2026-12-25', name: '성탄절', source: 'bundled' },
       { date: '2027-01-01', name: '신정', source: 'bundled' },
@@ -34,23 +37,20 @@ function seed(): void {
       origin: 'import',
       summary: '예시 데이터',
       commands: [
-        { type: 'plan.create', name: '가정 주3회', unitPrice: 4000, effectiveFrom: '2000-01-01' },
-        { type: 'plan.create', name: '가정 주2회', unitPrice: 4500, effectiveFrom: '2000-01-01' },
-        { type: 'plan.create', name: '회사 주3회', unitPrice: 6000, effectiveFrom: '2000-01-01' },
         {
           type: 'customer.create',
           customerType: 'household',
           name: '김씨네',
           phone: '010-0000-0001',
           initialPattern: { effectiveFrom: '2026-03-01', quantities: { mon: 1, wed: 1, fri: 1 } },
-          initialPrice: { mode: 'plan', planId: 1 },
+          initialPrice: { mode: 'plan', planId: 5 }, // 국1 반찬4 · 주3회
         },
         {
           type: 'customer.create',
           customerType: 'household',
           name: '박씨네',
           initialPattern: { effectiveFrom: '2026-03-01', quantities: { tue: 1, thu: 1 } },
-          initialPrice: { mode: 'plan', planId: 2 },
+          initialPrice: { mode: 'plan', planId: 3 }, // 국1 반찬4 · 주2회
         },
         {
           type: 'customer.create',
@@ -60,7 +60,7 @@ function seed(): void {
             effectiveFrom: '2026-11-01',
             quantities: { mon: 30, wed: 30, fri: 20 },
           },
-          initialPrice: { mode: 'plan', planId: 3 },
+          initialPrice: { mode: 'fixed', unitPrice: 6000 }, // 이 고객만 다른 가격
         },
         {
           // 매일 주문받는 곳 (TEST_CASES "매일 주문받는 곳"의 B회사와 같은 모양)
@@ -72,7 +72,7 @@ function seed(): void {
             quantities: { mon: 30, tue: 30, wed: 30, thu: 30, fri: 30 },
             quantityMode: 'daily',
           },
-          initialPrice: { mode: 'fixed', unitPrice: 6500 },
+          initialPrice: { mode: 'plan', planId: 11 }, // 회사 기본
         },
       ],
     },

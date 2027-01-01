@@ -76,6 +76,11 @@ export interface PricePlanRow {
   sort_order: number;
   archived_at: string | null;
   created_at: string;
+  /** 구성 (0005). 분류일 뿐 계산에는 쓰이지 않는다. 구성이 없는 기준 가격은 모두 null */
+  kind: 'household' | 'company' | null;
+  soup_count: number | null;
+  side_count: number | null;
+  per_week: number | null;
 }
 
 export interface PricePlanVersionRow {

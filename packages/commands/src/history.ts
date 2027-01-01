@@ -150,9 +150,19 @@ function batchRows(state: DbState, batchId: string): CommandLogRow[] {
   return state.command_log.filter((r) => r.batch_id === batchId).sort((a, b) => a.seq - b.seq);
 }
 
+/**
+ * 이 seq까지의 작업은 되돌리거나 다시 하지 않는다.
+ * 마이그레이션이 행을 직접 지웠을 때(0005) 그 전 기록이 없는 행을 가리키기 때문이다.
+ */
+function undoFloor(state: DbState): number {
+  const v = Number(state.meta.find((m) => m.key === 'undo_floor_seq')?.value ?? 0);
+  return Number.isInteger(v) ? v : 0;
+}
+
 /** 되돌릴 수 있는 가장 최근 batch */
 export function undoTarget(state: DbState): CommandLogRow[] | null {
-  const active = state.command_log.filter((r) => r.undone_at === null);
+  const floor = undoFloor(state);
+  const active = state.command_log.filter((r) => r.undone_at === null && r.seq > floor);
   if (!active.length) return null;
   const last = active.reduce((a, b) => (a.seq > b.seq ? a : b));
   return batchRows(state, last.batch_id);
@@ -160,8 +170,9 @@ export function undoTarget(state: DbState): CommandLogRow[] | null {
 
 /** 다시 실행할 수 있는 batch (가장 나중에 취소한 것 = 취소된 것 중 seq가 가장 작은 것) */
 export function redoTarget(state: DbState): CommandLogRow[] | null {
+  const floor = undoFloor(state);
   const undone = state.command_log.filter(
-    (r) => r.undone_at !== null && r.redo_dropped_at === null,
+    (r) => r.undone_at !== null && r.redo_dropped_at === null && r.seq > floor,
   );
   if (!undone.length) return null;
   const first = undone.reduce((a, b) => (a.seq < b.seq ? a : b));

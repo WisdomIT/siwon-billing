@@ -45,10 +45,10 @@
 | `pattern.removeVersion` | versionId | 정정 전용 |
 | `price.addStoreVersion` | effectiveFrom, unitPrice | |
 | `price.addCustomerVersion` | customerId, effectiveFrom, mode(inherit/plan/fixed), planId?, unitPrice? | 기준 가격 고르기 |
-| `plan.create` | name, unitPrice, effectiveFrom | 기준 가격 + 첫 가격 버전. 이름은 쓰는 것끼리 겹치면 안 됨 |
-| `plan.update` | id, changes{name?, sortOrder?} | |
+| `plan.create` | name, unitPrice, effectiveFrom, kind?, soupCount?, sideCount?, perWeek? | 기준 가격 + 첫 가격 버전. 이름은 쓰는 것끼리 겹치면 안 됨. 구성(가정/회사·국·반찬·주 횟수)은 선택이고 0 이상의 정수. 같은 구성도 쓰는 것끼리 겹치면 안 됨(구성이 없는 것은 비교하지 않음) |
+| `plan.update` | id, changes{name?, sortOrder?, kind?, soupCount?, sideCount?, perWeek?} | 구성 칸은 `null`로 비울 수 있음. 구성을 바꿔도 가격·청구는 그대로 |
 | `plan.addVersion` | planId, effectiveFrom, unitPrice | 기준 가격의 가격 변경(그 가격을 고른 고객 모두) |
-| `plan.archive` / `plan.restore` | id | 쓰지 않기: 새로 고를 수 없음, 이미 고른 고객은 그대로 |
+| `plan.archive` / `plan.restore` | id | 쓰지 않기: 새로 고를 수 없음, 이미 고른 고객은 그대로. 되살릴 때 이름·구성이 겹치면 거절 |
 | `storeDay.set` | date, kind, moveTo?, publicNote?, internalMemo?, exceptions?[{customerId, action: skip/move, moveTo?}] | 있으면 교체. exceptions = 집마다 다르게(그날 예외를 통째로 교체, 기본과 같은 것은 저장 안 함) |
 | `storeDay.clear` | date | 그날 예외도 함께 지움 |
 | `dayOverride.set` | customerId, date, quantity?, unitPrice?, notes | 있으면 교체 |

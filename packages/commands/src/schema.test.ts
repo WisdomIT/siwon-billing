@@ -3,11 +3,12 @@ import m0001 from '../../../apps/desktop/src-tauri/migrations/0001_init.sql?raw'
 import m0002 from '../../../apps/desktop/src-tauri/migrations/0002_price_plans.sql?raw';
 import m0003 from '../../../apps/desktop/src-tauri/migrations/0003_store_day_exceptions.sql?raw';
 import m0004 from '../../../apps/desktop/src-tauri/migrations/0004_quantity_mode.sql?raw';
+import m0005 from '../../../apps/desktop/src-tauri/migrations/0005_plan_composition.sql?raw';
 import { describe, expect, it } from 'vitest';
 import { PRIMARY_KEYS, TABLE_NAMES, type DbState } from './schema';
 import { baseSession, KIM } from './test-session';
 
-const MIGRATIONS = [m0001, m0002, m0003, m0004];
+const MIGRATIONS = [m0001, m0002, m0003, m0004, m0005];
 
 function columnsOf(body: string): string[] {
   const columns: string[] = [];

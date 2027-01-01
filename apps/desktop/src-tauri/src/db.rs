@@ -19,6 +19,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/0003_store_day_exceptions.sql"),
     ),
     (4, include_str!("../migrations/0004_quantity_mode.sql")),
+    (5, include_str!("../migrations/0005_plan_composition.sql")),
 ];
 
 pub struct TableDef {
@@ -105,7 +106,17 @@ pub const TABLES: &[TableDef] = &[
     TableDef {
         name: "price_plans",
         pk: &["id"],
-        columns: &["id", "name", "sort_order", "archived_at", "created_at"],
+        columns: &[
+            "id",
+            "name",
+            "sort_order",
+            "archived_at",
+            "created_at",
+            "kind",
+            "soup_count",
+            "side_count",
+            "per_week",
+        ],
     },
     TableDef {
         name: "price_plan_versions",
@@ -1034,6 +1045,79 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code, "BACKUP_FAILED");
         assert_eq!(schema_version(&conn).unwrap(), l + 1);
+    }
+
+    #[test]
+    fn migration_0005_replaces_old_plans_with_price_list() {
+        // 0004까지 쓰던 DB: 예전 기준 가격과 그것을 고른 고객 단가는 지워지고, 가격표 11줄이 id 1부터 생긴다
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate_with(&mut conn, &MIGRATIONS[..4], "0.3.0", |_| unreachable!()).unwrap();
+        conn.execute_batch(
+            "INSERT INTO price_plans (id, name, sort_order, created_at)
+               VALUES (1, '가정 주3회', 1, '2026-12-01T10:00:00+09:00');
+             INSERT INTO price_plan_versions
+               (id, plan_id, effective_from, unit_price, created_seq, created_at)
+               VALUES (1, 1, '2000-01-01', 4000, 1, '2026-12-01T10:00:00+09:00');
+             INSERT INTO customers (id, type, name, unit_label, created_at)
+               VALUES (1, 'household', '김씨네', '회', '2026-12-01T10:00:00+09:00'),
+                      (2, 'household', '박씨네', '회', '2026-12-01T10:00:00+09:00');
+             INSERT INTO customer_price_versions
+               (id, customer_id, effective_from, mode, unit_price, plan_id, created_seq, created_at)
+               VALUES (1, 1, '2026-01-01', 'plan', NULL, 1, 2, '2026-12-01T10:00:00+09:00'),
+                      (2, 2, '2026-01-01', 'fixed', 3500, NULL, 3, '2026-12-01T10:00:00+09:00');
+             INSERT INTO command_log
+               (seq, batch_id, type, summary, payload_json, inverse_json, origin, created_at)
+               VALUES (7, 'b1', 'plan.create', '예전 작업', '{}', '[]', 'ui', '2026-12-01T10:00:00+09:00');",
+        )
+        .unwrap();
+        migrate(&mut conn, "0.4.0", |_| Ok(PathBuf::from("backup.db"))).unwrap();
+        let state = load_state(&conn).unwrap();
+        let plans = state["price_plans"].as_array().unwrap();
+        assert_eq!(plans.len(), 11);
+        assert_eq!(plans[0]["id"], 1);
+        assert_eq!(plans[0]["name"], "국2 반찬4 · 주1회");
+        assert_eq!(plans[4]["per_week"], 3);
+        assert_eq!(plans[10]["kind"], "company");
+        assert_eq!(plans[10]["soup_count"], Value::Null);
+        assert!(plans.iter().all(|p| p["archived_at"].is_null()));
+        // 기준 가격을 골랐던 고객 단가만 지워진다
+        let prices = state["customer_price_versions"].as_array().unwrap();
+        assert_eq!(prices.len(), 1);
+        assert_eq!(prices[0]["mode"], "fixed");
+        let versions = state["price_plan_versions"].as_array().unwrap();
+        assert_eq!(versions.len(), 11);
+        let price_of = |plan_id: i64| {
+            versions
+                .iter()
+                .find(|v| v["plan_id"] == plan_id)
+                .map(|v| v["unit_price"].as_i64().unwrap())
+        };
+        assert_eq!(price_of(1), Some(23000));
+        assert_eq!(price_of(9), Some(17500));
+        assert_eq!(price_of(11), Some(6500));
+        // 그 전 작업은 실행 취소 대상에서 빠진다
+        let floor = state["meta"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|m| m["key"] == "undo_floor_seq")
+            .unwrap();
+        assert_eq!(floor["value"], "7");
+    }
+
+    #[test]
+    fn migration_0005_on_new_db_sets_no_undo_floor() {
+        let conn = fresh();
+        let state = load_state(&conn).unwrap();
+        assert_eq!(state["price_plans"].as_array().unwrap().len(), 11);
+        assert!(
+            state["meta"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .all(|m| m["key"] != "undo_floor_seq")
+        );
     }
 
     #[test]

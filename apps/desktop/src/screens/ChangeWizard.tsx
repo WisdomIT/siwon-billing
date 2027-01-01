@@ -17,7 +17,7 @@ import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { quantityText } from '../lib/cells';
 import { WEEKDAYS, WEEKDAY_KO, dayLabel, monthLabel, won } from '../lib/format';
-import { activePlans, customerPriceLabel } from '../lib/prices';
+import { customerPriceLabel, planForCount } from '../lib/prices';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
 import { Notice } from '../ui/Notice';
@@ -54,15 +54,16 @@ function monthSummary(state: DbState, c: CustomerRow, month: string): string {
   }
 }
 
-/** 이름에 "주N회"가 들어 있고 고객 종류(가정/회사)도 맞는 기준 가격을 먼저 골라 둔다 */
-function suggestPlan(state: DbState, c: CustomerRow, count: number): PriceChoice | null {
-  const plans = activePlans(state);
-  const kindWord = c.type === 'company' ? '회사' : '가정';
-  const hit =
-    plans.find(
-      (p) => p.name.replace(/\s/g, '').includes(`주${count}회`) && p.name.includes(kindWord),
-    ) ?? plans.find((p) => p.name.replace(/\s/g, '').includes(`주${count}회`));
-  return hit ? { kind: 'plan', planId: hit.id } : null;
+/** 같은 구성(국·반찬)의 새 횟수 기준 가격을 먼저 골라 둔다. 지금 가격과 같으면 골라 두지 않는다 */
+function suggestPlan(
+  state: DbState,
+  c: CustomerRow,
+  count: number,
+  current: PriceChoice | null,
+): PriceChoice | null {
+  if (current && current.kind !== 'plan') return null;
+  const id = planForCount(state, c.type, count, current?.planId ?? null);
+  return id === null || id === current?.planId ? null : { kind: 'plan', planId: id };
 }
 
 function currentChoice(state: DbState, customerId: number, date: string): PriceChoice | null {
@@ -227,7 +228,14 @@ export function ChangeWizard({
                 // 횟수가 다시 바뀌면 가격 질문을 새로 받는다
                 if (weeklyCount(q) !== afterCount) {
                   setAlsoPrice(null);
-                  setNewPrice(suggestPlan(state, customer, weeklyCount(q)));
+                  setNewPrice(
+                    suggestPlan(
+                      state,
+                      customer,
+                      weeklyCount(q),
+                      currentChoice(state, customer.id, start),
+                    ),
+                  );
                 }
               }}
             />
@@ -267,6 +275,8 @@ export function ChangeWizard({
                     value={newPrice}
                     onChange={setNewPrice}
                     name="wizard-new-price"
+                    customerType={customer.type}
+                    perWeek={afterCount}
                   />
                 )}
               </div>
@@ -303,6 +313,8 @@ export function ChangeWizard({
               value={price}
               onChange={setPrice}
               name="wizard-price"
+              customerType={customer.type}
+              perWeek={beforeCount}
             />
           </>
         )}

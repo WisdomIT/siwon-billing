@@ -7,6 +7,13 @@
  */
 export * from './schema';
 export * from './types';
+export {
+  compositionName,
+  DEFAULT_PLANS,
+  defaultPlanRows,
+  type PlanComposition,
+  type PlanKind,
+} from './defaultPlans';
 export { CommandError, type CommandErrorCode } from './errors';
 export { formatBizNo, formatPhone } from './phone';
 export {
