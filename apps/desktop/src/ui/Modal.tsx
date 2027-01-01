@@ -19,9 +19,10 @@ export function Modal({ title, onClose, children, actions, wide }: Props) {
 
   // 열릴 때 한 번만 초점을 준다 (다시 그려질 때마다 초점이 튀지 않게)
   useEffect(() => {
-    const first = ref.current?.querySelector<HTMLElement>(
-      '[data-autofocus], input, select, textarea, button',
-    );
+    // 표시해 둔 칸이 있으면 그것부터 (없으면 문서 순서로 첫 입력칸·버튼)
+    const first =
+      ref.current?.querySelector<HTMLElement>('[data-autofocus]') ??
+      ref.current?.querySelector<HTMLElement>('input, select, textarea, button');
     first?.focus();
     const onKey = (e: KeyboardEvent) => {
       // 날짜 달력이 열려 있으면 그것부터 닫는다(창은 그대로)

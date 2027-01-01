@@ -10,6 +10,7 @@ import {
   FileCheck2,
   FileDown,
   FolderOpen,
+  PencilLine,
   RotateCcw,
   Search,
   TriangleAlert,
@@ -36,7 +37,13 @@ import { ReceiptFrame } from '../ui/ReceiptFrame';
 
 const signed = (n: number) => `${n > 0 ? '+' : '−'}${won(Math.abs(n))}`;
 
-export function Closing({ month }: { month: YM }) {
+interface Props {
+  month: YM;
+  /** 월 표의 그 칸을 열어 준다 (인분을 안 적은 날 적으러 가기) */
+  onGoToCell: (customerId: number, date: string) => void;
+}
+
+export function Closing({ month, onGoToCell }: Props) {
   const state = useData();
   const { apply, notify } = useApply();
   const today = localClock().today;
@@ -141,8 +148,9 @@ export function Closing({ month }: { month: YM }) {
       <div className="page-head">
         <h2>{monthLabel(month)} 마감</h2>
         <p className="muted">
-          발행함 {sum.issuedCount}곳 · 발행 전 {sum.ready.length}곳 · 이 달 청구 합계{' '}
-          {won(sum.monthTotal)}
+          발행함 {sum.issuedCount}곳 · 발행 전 {sum.ready.length}곳
+          {sum.blocked.length > 0 ? ` · 인분 안 적은 곳 ${sum.blocked.length}곳` : ''} · 이 달 청구
+          합계 {won(sum.monthTotal)}
         </p>
         <button
           className="primary"
@@ -170,13 +178,30 @@ export function Closing({ month }: { month: YM }) {
         </div>
       )}
 
-      {(sum.warningCount > 0 || sum.errors.length > 0 || sum.changed.length > 0) && (
+      {(sum.warningCount > 0 ||
+        sum.errors.length > 0 ||
+        sum.changed.length > 0 ||
+        sum.blocked.length > 0) && (
         <div className="check-box">
           <h3>
             <TriangleAlert size={20} aria-hidden className="icon" /> 발행 전에 확인할 것
           </h3>
           <ul>
             {rows.flatMap((r) => [
+              ...(!r.invoice && r.missing[0]
+                ? [
+                    <li key={`${r.customer.id}-miss`}>
+                      <button className="link" onClick={() => setSelectedId(r.customer.id)}>
+                        {r.customer.name}
+                      </button>{' '}
+                      인분을 안 적은 날이 {r.missing.length}일 있어요 ({dayLabel(r.missing[0])}
+                      {r.missing.length > 1 ? '부터' : ''}). 다 적어야 발행할 수 있어요.{' '}
+                      <button onClick={() => onGoToCell(r.customer.id, r.missing[0]!)}>
+                        <PencilLine size={16} aria-hidden /> 적으러 가기
+                      </button>
+                    </li>,
+                  ]
+                : []),
               ...(r.error
                 ? [
                     <li key={`${r.customer.id}-err`}>
@@ -234,7 +259,7 @@ export function Closing({ month }: { month: YM }) {
                     <span className="name">{r.customer.name}</span>
                     <span className="amount">{amount === undefined ? '' : won(amount)}</span>
                     <span className={`status st-${r.status}`}>
-                      {STATUS_TEXT[r.status]}
+                      {!r.invoice && r.missing.length > 0 ? '인분 안 적음' : STATUS_TEXT[r.status]}
                       {r.invoice && r.invoice.version > 1 ? ` (정정 ${r.invoice.version})` : ''}
                     </span>
                   </button>
@@ -251,6 +276,7 @@ export function Closing({ month }: { month: YM }) {
             row={selected}
             month={month}
             onIssue={() => setIssueOpen([selected])}
+            onGoToCell={(date) => onGoToCell(selected.customer.id, date)}
             onReissue={() => setReissue(selected)}
             onCorrect={() => correctNextMonth(selected)}
             onSave={() => selected.issued && saveOne(selected.issued)}
@@ -292,6 +318,7 @@ function Detail({
   row,
   month,
   onIssue,
+  onGoToCell,
   onReissue,
   onCorrect,
   onSave,
@@ -299,6 +326,7 @@ function Detail({
   row: ClosingRow;
   month: YM;
   onIssue: () => void;
+  onGoToCell: (date: string) => void;
   onReissue: () => void;
   onCorrect: () => void;
   onSave: () => void;
@@ -312,6 +340,7 @@ function Detail({
         ? renderReceiptHtml(row.current, { preview: true }, RECEIPT_FONT_CSS)
         : null;
   const remaining = row.diff - row.corrected;
+  const firstMissing = row.missing[0];
 
   return (
     <div className="closing-detail">
@@ -319,9 +348,14 @@ function Detail({
         <h3>{c.name}</h3>
         <span className={`status st-${row.status}`}>{STATUS_TEXT[row.status]}</span>
         <span className="spacer" />
-        {row.status === 'ready' && (
+        {row.status === 'ready' && firstMissing === undefined && (
           <button onClick={onIssue}>
             <FileCheck2 size={20} aria-hidden /> 이 집만 발행
+          </button>
+        )}
+        {!row.invoice && firstMissing !== undefined && (
+          <button className="primary" onClick={() => onGoToCell(firstMissing)}>
+            <PencilLine size={20} aria-hidden /> 인분 적으러 가기
           </button>
         )}
         {row.invoice && (
@@ -337,6 +371,18 @@ function Detail({
       </div>
 
       {row.error && <p className="error">{row.error}</p>}
+      {firstMissing !== undefined && (
+        <Notice>
+          인분을 안 적은 날이 {row.missing.length}일 있어요 (
+          {row.missing
+            .slice(0, 5)
+            .map((d) => dayLabel(d, false))
+            .join(', ')}
+          {row.missing.length > 5 ? ' …' : ''}). 안 적은 날은 0인분으로 계산돼요. 다 적어야{' '}
+          {row.invoice ? '다시 발행' : '발행'}할 수 있어요. 주문이 없던 날은 그 칸을 눌러 0으로 두면
+          돼요.
+        </Notice>
+      )}
 
       {row.status === 'changed' && row.issued && row.current && (
         <div className="changed-box">
