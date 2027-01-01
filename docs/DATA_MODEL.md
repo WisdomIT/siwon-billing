@@ -82,7 +82,8 @@ CREATE TABLE price_plans (
   kind TEXT CHECK (kind IS NULL OR kind IN ('household','company')),
   soup_count INTEGER, side_count INTEGER, per_week INTEGER   -- NULL 또는 0 이상
 );
--- 0005는 가격표 11줄(가정 10줄 + "회사 기본" 6,500원)을 넣고, 그 전의 기준 가격은 archived_at을 채운다(D70)
+-- 0005는 그 전의 기준 가격과 그것을 고른 고객 단가(mode='plan')를 지우고, 가격표 11줄(가정 10줄 + "회사 기본" 6,500원)을 넣는다(D70·D71)
+-- meta.undo_floor_seq: 이 seq까지의 command_log는 실행 취소·다시 하기 대상이 아니다(0005가 행을 지웠기 때문)
 CREATE TABLE price_plan_versions (
   id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES price_plans(id),
   effective_from TEXT NOT NULL, unit_price INTEGER NOT NULL CHECK (unit_price >= 0),

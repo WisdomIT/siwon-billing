@@ -1,6 +1,7 @@
 import m0005 from '../../../apps/desktop/src-tauri/migrations/0005_plan_composition.sql?raw';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_PLANS, defaultPlanRows } from './defaultPlans';
+import { redoTarget, undoTarget } from './history';
 import { formatBizNo, formatPhone } from './phone';
 import { Session } from './test-session';
 
@@ -299,5 +300,24 @@ describe('처음부터 들어 있는 가격표', () => {
     const rows = defaultPlanRows('2027-01-01T00:00:00Z');
     expect(rows.price_plans.map((p) => p.id)).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
     expect(rows.price_plan_versions.every((v) => v.effective_from === '2000-01-01')).toBe(true);
+  });
+});
+
+describe('실행 취소 하한 (마이그레이션 0005가 행을 지운 뒤)', () => {
+  it('하한까지의 작업은 되돌리지도 다시 하지도 않는다. 그 뒤 작업은 그대로', () => {
+    const s = planSession();
+    const last = Math.max(...s.state.command_log.map((r) => r.seq));
+    const withFloor = {
+      ...s.state,
+      meta: [...s.state.meta, { key: 'undo_floor_seq', value: String(last) }],
+    };
+    expect(undoTarget(s.state)).not.toBeNull();
+    expect(undoTarget(withFloor)).toBeNull();
+    expect(redoTarget(withFloor)).toBeNull();
+    const lower = {
+      ...s.state,
+      meta: [...s.state.meta, { key: 'undo_floor_seq', value: String(last - 1) }],
+    };
+    expect(undoTarget(lower)?.[0]?.seq).toBe(last);
   });
 });

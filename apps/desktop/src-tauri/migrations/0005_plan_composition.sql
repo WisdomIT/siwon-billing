@@ -7,8 +7,15 @@ ALTER TABLE price_plans ADD COLUMN soup_count INTEGER CHECK (soup_count IS NULL 
 ALTER TABLE price_plans ADD COLUMN side_count INTEGER CHECK (side_count IS NULL OR side_count >= 0);
 ALTER TABLE price_plans ADD COLUMN per_week INTEGER CHECK (per_week IS NULL OR per_week >= 0);
 
--- 예전 기준 가격은 '쓰지 않음'으로 돌린다. 이미 고른 고객과 지난 기록은 그대로 둔다.
-UPDATE price_plans SET archived_at = strftime('%Y-%m-%dT%H:%M:%SZ', 'now') WHERE archived_at IS NULL;
+-- 예전 기준 가격은 지우고 새 가격표로 시작한다 (#22 결정 1, 아직 개발 중).
+-- 그 기준 가격을 고른 고객의 단가 설정도 함께 지운다 → 다시 골라야 한다.
+-- 지운 행을 가리키는 예전 작업은 되돌릴 수 없으므로, 여기까지의 기록은 실행 취소 대상에서 뺀다(undo_floor_seq).
+INSERT OR REPLACE INTO meta (key, value)
+  SELECT 'undo_floor_seq', (SELECT CAST(COALESCE(MAX(seq), 0) AS TEXT) FROM command_log)
+  WHERE EXISTS (SELECT 1 FROM price_plans);
+DELETE FROM customer_price_versions WHERE mode = 'plan';
+DELETE FROM price_plan_versions;
+DELETE FROM price_plans;
 
 -- 가격표 (packages/commands/src/defaultPlans.ts 와 같아야 한다. 테스트로 대조)
 INSERT INTO price_plans (name, sort_order, archived_at, created_at, kind, soup_count, side_count, per_week) VALUES
@@ -40,4 +47,4 @@ INSERT INTO price_plan_versions (plan_id, effective_from, unit_price, created_se
     ('국1 반찬5 · 주5회', 21500),
     ('회사 기본', 6500)
   ) v ON v.column1 = p.name
-  WHERE p.archived_at IS NULL;
+  ;
