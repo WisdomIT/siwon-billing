@@ -1,7 +1,8 @@
 /** 단가 고르기: 기준 가격 중 하나 / 이 고객만 따로 (가게 기본 단가가 있으면 그것도) */
-import type { CustomerPriceInput, DbState } from '@siwon/commands';
+import type { CustomerPriceInput, CustomerType, DbState } from '@siwon/commands';
 import type { YMD } from '@siwon/engine';
-import { activePlans, planPriceOn, priceOn } from '../lib/prices';
+import { useState } from 'react';
+import { isComposed, planPriceOn, plansFor, priceOn } from '../lib/prices';
 import { won } from '../lib/format';
 
 export type PriceChoice =
@@ -29,10 +30,25 @@ interface Props {
   value: PriceChoice | null;
   onChange: (c: PriceChoice) => void;
   name: string;
+  /** 고객 종류: 그 종류의 기준 가격만 보여 준다 */
+  customerType?: CustomerType;
+  /** 주 횟수(요일 수): 구성이 있는 가격은 이 횟수의 것만 먼저 보여 준다 */
+  perWeek?: number;
 }
 
-export function PricePicker({ state, date, value, onChange, name }: Props) {
-  const plans = activePlans(state);
+export function PricePicker({ state, date, value, onChange, name, customerType, perWeek }: Props) {
+  const [showAll, setShowAll] = useState(false);
+  const all = plansFor(state, customerType);
+  const selectedId = value?.kind === 'plan' ? value.planId : null;
+  const fits = (p: (typeof all)[number]) =>
+    perWeek === undefined || perWeek <= 0 || !isComposed(p) || p.per_week === perWeek;
+  const plans = showAll ? all : all.filter((p) => fits(p) || p.id === selectedId);
+  const hidden = all.length - plans.length;
+  const noneForCount =
+    perWeek !== undefined &&
+    perWeek > 0 &&
+    all.some(isComposed) &&
+    !all.some((p) => isComposed(p) && p.per_week === perWeek);
   const store = state.store_price_versions.length ? priceOn(state, date) : null;
   return (
     <fieldset className="choices">
@@ -51,6 +67,16 @@ export function PricePicker({ state, date, value, onChange, name }: Props) {
           </label>
         );
       })}
+      {noneForCount && (
+        <p className="muted small">
+          주 {perWeek}회에 맞는 기준 가격이 없어요. 설정 &gt; 기준 가격에서 만들 수 있어요.
+        </p>
+      )}
+      {(hidden > 0 || showAll) && all.some((p) => !fits(p)) && (
+        <button type="button" className="link small" onClick={() => setShowAll((v) => !v)}>
+          {showAll ? `주 ${perWeek}회 가격만 보기` : `다른 횟수의 가격 ${hidden}개 보기`}
+        </button>
+      )}
       {store !== null && (
         <label className="choice">
           <input
@@ -84,9 +110,9 @@ export function PricePicker({ state, date, value, onChange, name }: Props) {
           />
         )}
       </label>
-      {plans.length === 0 && (
+      {all.length === 0 && (
         <p className="muted small">
-          설정 &gt; 기준 가격에서 "가정 주3회" 같은 가격을 먼저 만들어 두면 고르기만 하면 돼요.
+          설정 &gt; 기준 가격에서 가격을 먼저 만들어 두면 선택만 하면 돼요.
         </p>
       )}
     </fieldset>

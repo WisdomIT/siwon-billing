@@ -19,6 +19,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
         include_str!("../migrations/0003_store_day_exceptions.sql"),
     ),
     (4, include_str!("../migrations/0004_quantity_mode.sql")),
+    (5, include_str!("../migrations/0005_plan_composition.sql")),
 ];
 
 pub struct TableDef {
@@ -105,7 +106,17 @@ pub const TABLES: &[TableDef] = &[
     TableDef {
         name: "price_plans",
         pk: &["id"],
-        columns: &["id", "name", "sort_order", "archived_at", "created_at"],
+        columns: &[
+            "id",
+            "name",
+            "sort_order",
+            "archived_at",
+            "created_at",
+            "kind",
+            "soup_count",
+            "side_count",
+            "per_week",
+        ],
     },
     TableDef {
         name: "price_plan_versions",
@@ -1034,6 +1045,55 @@ mod tests {
         .unwrap_err();
         assert_eq!(err.code, "BACKUP_FAILED");
         assert_eq!(schema_version(&conn).unwrap(), l + 1);
+    }
+
+    #[test]
+    fn migration_0005_retires_old_plans_and_adds_price_list() {
+        // 0004까지 쓰던 DB: 예전 기준 가격은 '쓰지 않음'이 되고 고른 고객은 그대로, 가격표 11줄이 새로 생긴다
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+        migrate_with(&mut conn, &MIGRATIONS[..4], "0.3.0", |_| unreachable!()).unwrap();
+        conn.execute_batch(
+            "INSERT INTO price_plans (id, name, sort_order, created_at)
+               VALUES (1, '가정 주3회', 1, '2026-12-01T10:00:00+09:00');
+             INSERT INTO price_plan_versions
+               (id, plan_id, effective_from, unit_price, created_seq, created_at)
+               VALUES (1, 1, '2000-01-01', 4000, 1, '2026-12-01T10:00:00+09:00');
+             INSERT INTO customers (id, type, name, unit_label, created_at)
+               VALUES (1, 'household', '김씨네', '회', '2026-12-01T10:00:00+09:00');
+             INSERT INTO customer_price_versions
+               (id, customer_id, effective_from, mode, plan_id, created_seq, created_at)
+               VALUES (1, 1, '2026-01-01', 'plan', 1, 2, '2026-12-01T10:00:00+09:00');",
+        )
+        .unwrap();
+        migrate(&mut conn, "0.4.0", |_| Ok(PathBuf::from("backup.db"))).unwrap();
+        let state = load_state(&conn).unwrap();
+        let plans = state["price_plans"].as_array().unwrap();
+        assert_eq!(plans.len(), 12);
+        assert!(plans[0]["archived_at"].is_string());
+        assert_eq!(plans[0]["kind"], Value::Null);
+        assert_eq!(state["customer_price_versions"][0]["plan_id"], 1);
+        let active: Vec<&Value> = plans
+            .iter()
+            .filter(|p| p["archived_at"].is_null())
+            .collect();
+        assert_eq!(active.len(), 11);
+        assert_eq!(active[0]["name"], "국2 반찬4 · 주1회");
+        assert_eq!(active[0]["id"], 2);
+        assert_eq!(active[4]["per_week"], 3);
+        assert_eq!(active[10]["kind"], "company");
+        assert_eq!(active[10]["soup_count"], Value::Null);
+        let versions = state["price_plan_versions"].as_array().unwrap();
+        assert_eq!(versions.len(), 12);
+        let price_of = |plan_id: i64| {
+            versions
+                .iter()
+                .find(|v| v["plan_id"] == plan_id)
+                .map(|v| v["unit_price"].as_i64().unwrap())
+        };
+        assert_eq!(price_of(2), Some(23000));
+        assert_eq!(price_of(10), Some(17500));
+        assert_eq!(price_of(12), Some(6500));
     }
 
     #[test]

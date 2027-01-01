@@ -1,4 +1,10 @@
-import { customerRules, storeRules, type DbState, type PricePlanRow } from '@siwon/commands';
+import {
+  customerRules,
+  storeRules,
+  type CustomerType,
+  type DbState,
+  type PricePlanRow,
+} from '@siwon/commands';
 import { resolveVersion, unitPriceAt, type YMD } from '@siwon/engine';
 import { won } from './format';
 
@@ -45,4 +51,47 @@ export function customerPriceLabel(
   if (v?.mode === 'fixed') return { kind: 'fixed', label: `이 고객만 ${p}`, planId: null };
   if (price === null) return { kind: 'none', label: '가격 정해지지 않음', planId: null };
   return { kind: 'inherit', label: `가게 기본 ${p}`, planId: null };
+}
+
+/** 구성(국·반찬·주 횟수)이 모두 있는 가정용 기준 가격인지 */
+export function isComposed(
+  p: PricePlanRow,
+): p is PricePlanRow & { soup_count: number; side_count: number; per_week: number } {
+  return p.soup_count !== null && p.side_count !== null && p.per_week !== null;
+}
+
+/** 이 고객 종류가 고를 수 있는 기준 가격 (구분이 없는 것은 누구나) */
+export function plansFor(state: DbState, type: CustomerType | undefined): PricePlanRow[] {
+  return activePlans(state).filter((p) => !type || p.kind === null || p.kind === type);
+}
+
+/**
+ * 요일 수(주 횟수)에 맞는 기준 가격을 골라 준다.
+ * - 지금 고른 것이 구성이 있는 가격이면 같은 국·반찬의 그 횟수 가격으로 (없으면 그대로 둔다)
+ * - 아직 고르지 않았거나 고객 종류와 맞지 않으면 그 종류의 첫 번째 가격
+ * - 직접 정한 가격·가게 기본 단가는 건드리지 않는다
+ */
+export function planForCount(
+  state: DbState,
+  type: CustomerType,
+  perWeek: number,
+  currentPlanId: number | null,
+): number | null {
+  const plans = plansFor(state, type);
+  const current = plans.find((p) => p.id === currentPlanId);
+  if (current) {
+    if (!isComposed(current) || current.per_week === perWeek) return current.id;
+    const same = plans.find(
+      (p) =>
+        p.kind === current.kind &&
+        p.soup_count === current.soup_count &&
+        p.side_count === current.side_count &&
+        p.per_week === perWeek,
+    );
+    return (same ?? current).id;
+  }
+  const own = plans.filter((p) => p.kind === type);
+  return (
+    (own.find((p) => p.per_week === perWeek) ?? own.find((p) => p.per_week === null))?.id ?? null
+  );
 }

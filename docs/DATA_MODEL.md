@@ -76,8 +76,13 @@ CREATE TABLE customer_price_versions (
 -- 기준 가격 (0002_price_plans.sql): "가정 주3회" 등 1회(1인분) 가격. 고객이 하나를 고른다
 CREATE TABLE price_plans (
   id INTEGER PRIMARY KEY, name TEXT NOT NULL, sort_order INTEGER NOT NULL DEFAULT 0,
-  archived_at TEXT, created_at TEXT NOT NULL
+  archived_at TEXT, created_at TEXT NOT NULL,
+  -- 구성 (0005_plan_composition.sql): 분류일 뿐 계산에 쓰이지 않는다. 버전으로 쌓지 않는다.
+  -- 구성이 없는 기준 가격(회사 기본, 직접 이름 붙인 가격)은 모두 NULL
+  kind TEXT CHECK (kind IS NULL OR kind IN ('household','company')),
+  soup_count INTEGER, side_count INTEGER, per_week INTEGER   -- NULL 또는 0 이상
 );
+-- 0005는 가격표 11줄(가정 10줄 + "회사 기본" 6,500원)을 넣고, 그 전의 기준 가격은 archived_at을 채운다(D70)
 CREATE TABLE price_plan_versions (
   id INTEGER PRIMARY KEY, plan_id INTEGER NOT NULL REFERENCES price_plans(id),
   effective_from TEXT NOT NULL, unit_price INTEGER NOT NULL CHECK (unit_price >= 0),

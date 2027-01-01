@@ -3,6 +3,7 @@
  * `id`·`patternVersionId` 같은 선택 필드는 적용할 때 채워져 command_log에 저장된다(다시 실행 시 같은 id 사용).
  */
 import type { QuantityMode, Weekday, YM, YMD } from '@siwon/engine';
+import type { PlanComposition } from './defaultPlans';
 import type { CustomerType, Origin, ReceiptStyle } from './schema';
 
 export type Quantities = Partial<Record<Weekday, number>>;
@@ -61,7 +62,7 @@ export type Command =
       effectiveFrom: YMD;
       id?: number;
     } & CustomerPriceInput)
-  | {
+  | ({
       type: 'plan.create';
       name: string;
       unitPrice: number;
@@ -70,8 +71,13 @@ export type Command =
       sortOrder?: number;
       id?: number;
       versionId?: number;
+    } & Partial<PlanComposition>)
+  | {
+      type: 'plan.update';
+      id: number;
+      /** 구성 칸은 null로 비울 수 있다. 빠진 칸은 그대로 둔다 */
+      changes: { name?: string; sortOrder?: number } & Partial<PlanComposition>;
     }
-  | { type: 'plan.update'; id: number; changes: { name?: string; sortOrder?: number } }
   | { type: 'plan.addVersion'; planId: number; effectiveFrom: YMD; unitPrice: number; id?: number }
   | { type: 'plan.archive'; id: number }
   | { type: 'plan.restore'; id: number }

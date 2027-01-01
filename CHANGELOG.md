@@ -9,6 +9,10 @@
 
 ### 사장님께
 
+- 가격표(국·반찬 개수와 주 횟수별 가격 10가지, 회사 기본 6,500원)가 기준 가격에 기본으로 들어 있어요. 설정 > 기준 가격에서 표로 볼 수 있어요.
+- 고객의 배달 요일을 정하면 그 횟수에 맞는 기준 가격만 먼저 보여요. 요일을 바꾸면 같은 국·반찬의 새 횟수 가격이 미리 선택돼요.
+- 새 기준 가격을 만들 때 국·반찬·주 횟수를 넣을 수 있어요. 비워 두면 이름과 가격만 있는 기준 가격이 돼요.
+- 예전에 만든 기준 가격은 "쓰지 않는 기준 가격"으로 옮겨졌어요. 이미 선택한 고객은 그 가격 그대로예요.
 - 회사 고객의 인원 방식을 "고정"과 "당일 주문"으로 나눠 등록할 수 있어요. 이미 등록한 회사는 [바꾸기] > 인원 방식에서 바꿀 수 있어요.
 - 당일 주문 고객은 인원을 입력한 날만 계산돼요. 미입력일은 0으로 계산돼요.
 - 왼쪽 할 일에 "오늘 인원 미입력"이 보여요. 누르면 한 줄씩 숫자를 입력하고 Enter로 넘어가는 창이 열려요.
@@ -17,6 +21,8 @@
 
 ### 개발
 
+- 마이그레이션 0005: `price_plans`에 `kind`·`soup_count`·`side_count`·`per_week`, 가격표 11줄 추가, 예전 기준 가격은 보관 처리. `plan.create`·`plan.update`에 구성 칸(`DEFAULT_PLANS`, `compositionName`)
+- 화면: 설정 > 기준 가격의 가정 가격표, `PricePicker`의 `customerType`·`perWeek`, `lib/prices.ts`의 `planForCount`. 처음 설정 화면은 가게 정보만 받음(첫 실행 조건 = `command_log`가 비어 있음)
 - 엔진: `PatternVersion.quantityMode`(`fixed`/`daily`), `CalendarResult.unconfirmed`, `diffCalendars`의 `firstEntryDates` (TC47~TC56)
 - 마이그레이션 0004: `pattern_versions.quantity_mode`. 명령 `pattern.addVersion`·`customer.create`에 `quantityMode`, 발행 거절 코드 `UNCONFIRMED_DAYS`
 - 화면: `lib/daily.ts`, `ui/OrderDialog.tsx`, 월 표 `target`(칸 바로 열기). `Modal`은 `data-autofocus`를 먼저 찾음

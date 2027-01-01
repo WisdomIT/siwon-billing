@@ -11,7 +11,7 @@ import { dates, type QuantityMode } from '@siwon/engine';
 import { useState } from 'react';
 import { useData } from '../data/useData';
 import { WEEKDAYS, dayLabel, monthLabel, won } from '../lib/format';
-import { activePlans } from '../lib/prices';
+import { planForCount } from '../lib/prices';
 import { useApply } from '../ui/apply';
 import { Notice } from '../ui/Notice';
 import { PatternEditor, weeklyCount } from '../ui/PatternEditor';
@@ -43,19 +43,24 @@ export function CustomerNew({ onDone }: Props) {
     fri: 1,
   });
   const [usual, setUsual] = useState('');
-  const [price, setPrice] = useState<PriceChoice | null>(() => {
-    const first = activePlans(state)[0];
-    return first ? { kind: 'plan', planId: first.id } : null;
-  });
+  // 직접 고르기 전에는 고객 종류와 요일 수에 맞는 기준 가격을 골라 둔다.
+  // 고른 뒤에도 요일 수가 바뀌면 같은 구성(국·반찬)의 그 횟수 가격으로 따라간다.
+  const [picked, setPrice] = useState<PriceChoice | null>(null);
   const [start, setStart] = useState(() => defaultStartDate(state));
   const unitLabel = type === 'company' ? '인분' : '회';
-  const priceInput = choiceToInput(price);
   const daily = type === 'company' && mode === 'daily';
   // 매일 받는 곳의 요일별 수량 = 보통 인분(참고). 청구는 그날 적은 인분으로 한다
   const usualQty = Math.max(1, Math.floor(Number(usual) || 0));
   const quantities: Quantities = daily
     ? Object.fromEntries(WEEKDAYS.filter((w) => (dailyDays[w] ?? 0) > 0).map((w) => [w, usualQty]))
     : pattern;
+  const perWeek = weeklyCount(quantities);
+  const price: PriceChoice | null = (() => {
+    if (picked && picked.kind !== 'plan') return picked;
+    const id = planForCount(state, type, perWeek, picked?.planId ?? null);
+    return id === null ? null : { kind: 'plan', planId: id };
+  })();
+  const priceInput = choiceToInput(price);
 
   const cmd: Command = {
     type: 'customer.create',
@@ -202,7 +207,15 @@ export function CustomerNew({ onDone }: Props) {
       )}
 
       <h3>기준 가격</h3>
-      <PricePicker state={state} date={start} value={price} onChange={setPrice} name="new-price" />
+      <PricePicker
+        state={state}
+        date={start}
+        value={price}
+        onChange={setPrice}
+        name="new-price"
+        customerType={type}
+        perWeek={perWeek}
+      />
 
       <StartDatePicker value={start} onChange={setStart} label="언제부터 배달하나요?" />
 

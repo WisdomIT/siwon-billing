@@ -6,6 +6,7 @@ import { dates, resolveVersion, type QuantityMode, type Weekday, type YM } from 
 import { computeMonth } from './bridge';
 import { buildInvoiceSnapshot } from './snapshot';
 import { CommandError } from './errors';
+import type { PlanComposition } from './defaultPlans';
 import { formatBizNo, formatPhone } from './phone';
 import { findRow, nextId, put, remove, type Mutation } from './mutation';
 import type {
@@ -180,6 +181,54 @@ function planName(state: DbState, name: unknown, exceptId?: number): string {
     throw new CommandError('CONFLICT', `'${n}' 기준 가격이 이미 있어요. 다른 이름을 써 주세요.`);
   }
   return n;
+}
+
+const PLAN_KINDS = ['household', 'company'] as const;
+
+/** 구성 칸: 빠진 칸은 base 그대로, null은 비움. 숫자는 0 이상의 정수면 된다(제한 없음, #22) */
+function planComposition(
+  input: Partial<PlanComposition>,
+  base: Pick<PricePlanRow, 'kind' | 'soup_count' | 'side_count' | 'per_week'>,
+): Pick<PricePlanRow, 'kind' | 'soup_count' | 'side_count' | 'per_week'> {
+  const count = (v: number | null | undefined, fallback: number | null, what: string) =>
+    v === undefined ? fallback : v === null ? null : int(v, what, { min: 0, max: 99 });
+  return {
+    kind:
+      input.kind === undefined
+        ? base.kind
+        : input.kind === null
+          ? null
+          : oneOf(input.kind, PLAN_KINDS, '가정/회사 구분'),
+    soup_count: count(input.soupCount, base.soup_count, '국 개수'),
+    side_count: count(input.sideCount, base.side_count, '반찬 개수'),
+    per_week: count(input.perWeek, base.per_week, '주 횟수'),
+  };
+}
+
+const NO_COMPOSITION = { kind: null, soup_count: null, side_count: null, per_week: null } as const;
+
+/** 같은 구성(가정/회사·국·반찬·주 횟수)은 쓰는 것끼리 겹치면 안 된다. 구성이 없는 것은 비교하지 않는다 */
+function assertCompositionFree(
+  state: DbState,
+  c: Pick<PricePlanRow, 'kind' | 'soup_count' | 'side_count' | 'per_week'>,
+  exceptId?: number,
+): void {
+  if (c.soup_count === null && c.side_count === null && c.per_week === null) return;
+  const hit = state.price_plans.find(
+    (p) =>
+      p.id !== exceptId &&
+      !p.archived_at &&
+      p.kind === c.kind &&
+      p.soup_count === c.soup_count &&
+      p.side_count === c.side_count &&
+      p.per_week === c.per_week,
+  );
+  if (hit) {
+    throw new CommandError(
+      'CONFLICT',
+      `같은 구성의 기준 가격 '${hit.name}'이(가) 이미 있어요. 그 기준 가격의 가격을 바꾸거나 구성을 다르게 해 주세요.`,
+    );
+  }
 }
 
 function price(value: unknown): number {
@@ -467,6 +516,8 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
         cmd.sortOrder === undefined
           ? state.price_plans.reduce((m, p) => Math.max(m, p.sort_order), 0) + 1
           : int(cmd.sortOrder, '순서');
+      const composition = planComposition(cmd, NO_COMPOSITION);
+      assertCompositionFree(state, composition);
       return {
         resolved: { ...cmd, id, versionId },
         mutations: [
@@ -476,6 +527,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             sort_order: sortOrder,
             archived_at: null,
             created_at: now,
+            ...composition,
           }),
           put(state, 'price_plan_versions', {
             id: versionId,
@@ -492,6 +544,8 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
     case 'plan.update': {
       const p = getPlan(state, cmd.id);
       const ch = cmd.changes ?? {};
+      const composition = planComposition(ch, p);
+      if (!p.archived_at) assertCompositionFree(state, composition, p.id);
       return {
         resolved: cmd,
         mutations: [
@@ -499,6 +553,7 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             ...p,
             name: ch.name === undefined ? p.name : planName(state, ch.name, p.id),
             sort_order: ch.sortOrder === undefined ? p.sort_order : int(ch.sortOrder, '순서'),
+            ...composition,
           }),
         ],
       };
@@ -534,7 +589,10 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             : `'${p.name}'은(는) 이미 쓰고 있어요.`,
         );
       }
-      if (!archive) planName(state, p.name, p.id); // 같은 이름이 새로 생겼으면 되살리지 않는다
+      if (!archive) {
+        planName(state, p.name, p.id); // 같은 이름이 새로 생겼으면 되살리지 않는다
+        assertCompositionFree(state, p, p.id); // 같은 구성도 마찬가지
+      }
       return {
         resolved: cmd,
         mutations: [put(state, 'price_plans', { ...p, archived_at: archive ? now : null })],
