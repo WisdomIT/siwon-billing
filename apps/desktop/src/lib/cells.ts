@@ -10,6 +10,7 @@ import {
   type MonthResult,
 } from '@siwon/commands';
 import { dates, resolveVersion, type YM, type YMD } from '@siwon/engine';
+import { dailySlots } from './daily';
 import { shortDay, won } from './format';
 
 export interface CellView {
@@ -29,8 +30,18 @@ export interface CellView {
   movedOut: YMD | null;
   /** 합산·휴무일 배달 → 빨간 점 */
   warning: boolean;
+  /** 매일 주문받는 곳의 '인분을 적는 날' (적었든 안 적었든) */
+  dailySlot: boolean;
+  /** 적는 날인데 아직 안 적음. 0으로 계산된다 */
+  unconfirmed: boolean;
   /** 마우스를 올리면 보이는 설명 (화면 전용, 내부 메모 포함) */
   reasons: string[];
+}
+
+/** 월 표 칸 글자. 적는 날은 0도 보여 준다(주문 없음으로 적은 것 / 아직 안 적은 것) */
+export function cellText(customer: CustomerRow, cell: CellView): string {
+  if (cell.dailySlot && cell.quantity === 0) return '0';
+  return quantityText(customer, cell.quantity);
 }
 
 export function quantityText(customer: CustomerRow, quantity: number): string {
@@ -83,6 +94,8 @@ export function monthView(
   } catch {
     error = '가게 기본 단가가 없는 날이 있어 계산하지 못했어요.';
   }
+  const slots = days[0] ? dailySlots(state, customer.id, month) : new Map<YMD, number>();
+  const pending = new Set(result?.calendar.unconfirmed.map((u) => u.date) ?? []);
   const delivered = new Map(result?.calendar.days.map((d) => [d.date, d]) ?? []);
   const cancelled = new Map(result?.calendar.cancelled.map((c) => [c.date, c]) ?? []);
   const storeDays = new Map(state.store_days.map((s) => [s.date, s]));
@@ -99,7 +112,17 @@ export function monthView(
     const o = overrides.get(date);
     const sd = storeDays.get(date);
     const p = patternQuantityOn(state, customer.id, date);
-    const reasons: string[] = [`규칙: ${unitText(customer, p)}`];
+    const usual = slots.get(date);
+    const dailySlot = usual !== undefined;
+    const unconfirmed = pending.has(date);
+    const reasons: string[] = [
+      dailySlot
+        ? `그날그날 인분을 적는 날 (보통 ${usual}${customer.unit_label})`
+        : `규칙: ${unitText(customer, p)}`,
+    ];
+    if (unconfirmed) {
+      reasons.push('⚠ 아직 인분을 안 적었어요. 눌러서 적어 주세요. 주문이 없었으면 0.');
+    }
 
     // 이 집만 다르게(가게 일정 예외)가 있으면 그것이 우선
     const ex = sd ? exceptions.get(date) : undefined;
@@ -119,7 +142,15 @@ export function monthView(
     }
     if (o) {
       if (o.quantity !== null) {
-        reasons.push(o.quantity === 0 ? '이날만 빼기' : `이날만 ${unitText(customer, o.quantity)}`);
+        reasons.push(
+          dailySlot
+            ? o.quantity === 0
+              ? '주문 없음으로 적음'
+              : `적은 인분: ${unitText(customer, o.quantity)}`
+            : o.quantity === 0
+              ? '이날만 빼기'
+              : `이날만 ${unitText(customer, o.quantity)}`,
+        );
       }
       if (o.unit_price !== null) reasons.push(`이날만 단가 ${won(o.unit_price)}`);
       if (o.public_note) reasons.push(`영수증 문구: ${o.public_note}`);
@@ -137,11 +168,16 @@ export function monthView(
       quantity: d?.quantity ?? 0,
       unitPrice: d?.unitPrice ?? null,
       patternQuantity: p,
-      overridden: o !== undefined,
+      // 적는 날에 인분만 적은 것은 '이날만 바꾼 칸'이 아니다(원래 적는 것)
+      overridden:
+        o !== undefined &&
+        !(dailySlot && o.unit_price === null && !o.public_note && !o.internal_memo),
       closed: c?.reason === 'store_closed',
       movedIn: d?.source === 'moved',
       movedOut: movedOut && p > 0 ? movedOut : null,
       warning: (d?.flags.length ?? 0) > 0,
+      dailySlot,
+      unconfirmed,
       reasons,
     };
   });

@@ -12,6 +12,7 @@ import {
   type InvoiceSnapshot,
 } from '@siwon/commands';
 import { dates, type YM, type YMD } from '@siwon/engine';
+import { missingInMonth } from './daily';
 import { addMonths } from './format';
 
 export type ClosingStatus =
@@ -40,6 +41,8 @@ export interface ClosingRow {
   invoice: InvoiceRow | null;
   issued: InvoiceSnapshot | null;
   warnings: ClosingWarning[];
+  /** 매일 주문받는 곳: 오늘까지 인분을 안 적은 날. 남아 있으면 발행할 수 없다 */
+  missing: YMD[];
   /** 발행 뒤 바뀐 금액 (지금 − 발행본, 다음 달 정정분 빼기 전) */
   diff: number;
   /** 다음 달에 이미 넣은 정정 금액 */
@@ -135,6 +138,7 @@ export function closingRows(state: DbState, month: YM, clock: Clock): ClosingRow
       invoice,
       issued,
       warnings,
+      missing: missingInMonth(state, c, month, clock.today).map((m) => m.date),
       diff,
       corrected,
       ...(error !== undefined && { error }),
@@ -144,8 +148,10 @@ export function closingRows(state: DbState, month: YM, clock: Clock): ClosingRow
 }
 
 export interface ClosingSummary {
-  /** 발행할 수 있는 곳 (발행 안 함 + 청구할 것 있음) */
+  /** 발행할 수 있는 곳 (발행 안 함 + 청구할 것 있음 + 인분을 다 적음) */
   ready: ClosingRow[];
+  /** 인분을 안 적은 날이 있어 아직 발행할 수 없는 곳 */
+  blocked: ClosingRow[];
   issuedCount: number;
   changed: ClosingRow[];
   errors: ClosingRow[];
@@ -155,10 +161,13 @@ export interface ClosingSummary {
 }
 
 export function summarize(rows: ClosingRow[]): ClosingSummary {
-  const ready = rows.filter((r) => r.status === 'ready');
+  // 안 적은 날이 있는 곳은 배달이 0이라 '청구할 것 없음'으로 보일 수도 있다 → 상태와 상관없이 막힌 곳
+  const blocked = rows.filter((r) => !r.invoice && r.missing.length > 0);
+  const ready = rows.filter((r) => r.status === 'ready' && r.missing.length === 0);
   const issued = rows.filter((r) => r.status === 'issued' || r.status === 'changed');
   return {
     ready,
+    blocked,
     issuedCount: issued.length,
     changed: rows.filter((r) => r.status === 'changed'),
     errors: rows.filter((r) => r.status === 'error'),

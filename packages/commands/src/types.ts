@@ -2,7 +2,7 @@
  * 명령 목록 — docs/COMMANDS.md
  * `id`·`patternVersionId` 같은 선택 필드는 적용할 때 채워져 command_log에 저장된다(다시 실행 시 같은 id 사용).
  */
-import type { Weekday, YM, YMD } from '@siwon/engine';
+import type { QuantityMode, Weekday, YM, YMD } from '@siwon/engine';
 import type { CustomerType, Origin, ReceiptStyle } from './schema';
 
 export type Quantities = Partial<Record<Weekday, number>>;
@@ -27,7 +27,8 @@ export type Command =
       type: 'customer.create';
       customerType: CustomerType;
       name: string;
-      initialPattern: { effectiveFrom: YMD; quantities: Quantities };
+      /** quantityMode 'daily' = 그날그날 주문을 받아 적는 곳 (없으면 fixed) */
+      initialPattern: { effectiveFrom: YMD; quantities: Quantities; quantityMode?: QuantityMode };
       initialPrice?: CustomerPriceInput;
       id?: number;
       patternVersionId?: number;
@@ -41,6 +42,8 @@ export type Command =
       customerId: number;
       effectiveFrom: YMD;
       quantities: Quantities;
+      /** 없으면 바로 앞 방식을 그대로 잇는다 */
+      quantityMode?: QuantityMode;
       id?: number;
     }
   | {
@@ -48,6 +51,7 @@ export type Command =
       versionId: number;
       effectiveFrom?: YMD;
       quantities?: Quantities;
+      quantityMode?: QuantityMode;
     }
   | { type: 'pattern.removeVersion'; versionId: number }
   | { type: 'price.addStoreVersion'; effectiveFrom: YMD; unitPrice: number; id?: number }

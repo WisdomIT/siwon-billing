@@ -7,6 +7,8 @@
 | 고객 | `Customer` | 월 회원. 유형은 `household`(가정) 또는 `company`(회사) |
 | 단위 | `unit` | 영수증 수량 단위. 가정은 `회`, 회사는 `인분` (고객별 설정 가능) |
 | 배달 패턴 | `PatternVersion` | 요일별 기본 수량. 예: 월1·수1·금1 / 월30·수30·금20. 시작일이 있음 |
+| 인분 받는 방식 | `quantityMode` | `fixed` 인분이 늘 같은 곳 / `daily` 매일 주문받는 곳(당일 문자로 인분을 받음). 패턴 버전에 붙음 |
+| 안 적은 날 | `unconfirmed` | 매일 주문받는 곳에서 아직 인분을 적지 않은 날. 0으로 계산되고, 남아 있으면 발행할 수 없음 |
 | 단가 | `PriceVersion` | 1회(또는 1인분) 가격. 시작일이 있음. 가게 기본 단가와 고객 단가 두 종류 |
 | 시작일 | `effective_from` | 그 버전이 적용되기 시작하는 날짜(포함) |
 | 가게 일정 | `StoreDay` | 특정 날짜의 가게 전체 상태: 휴무(취소) 또는 다른 날로 대체 |
@@ -63,6 +65,9 @@ Store(설정: 기본 단가 이력, 마감 시각, 끝전 정리, 잠금일)
 | "25일 쉬고 24일에 넣자" | StoreDay(25일, move_to=24일) |
 | "16일만 빼 주세요" | DayOverride(16일, quantity=0) |
 | "10일은 10인분만" | DayOverride(10일, quantity=10) |
+| (매일 받는 곳) "오늘 32명이요" | DayOverride(오늘, quantity=32) |
+| (매일 받는 곳) "오늘은 안 먹어요" | DayOverride(오늘, quantity=0) |
+| "B회사는 이제 매일 인원을 알려 준대" | B회사 PatternVersion 추가 (from=그날, quantityMode=daily) |
 | "토요일에 한 번 더 넣어 줘" | DayOverride(토요일, quantity=1) |
 | "그날은 반찬 추가해서 5,000원" | DayOverride(그날, unit_price=5000) |
 | "이번 달 5천 원 빼 줘" | Adjustment(이번 달, amount=-5000) |

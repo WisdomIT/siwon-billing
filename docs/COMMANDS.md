@@ -40,7 +40,7 @@
 | `customer.create` | type, name, unitLabel, ... , initialPattern, initialPrice | 패턴·단가 첫 버전을 함께 생성 |
 | `customer.update` | id, 바꿀 필드 | 표시 정보만. 패턴·단가는 별도 명령 |
 | `customer.archive` / `customer.restore` | id | |
-| `pattern.addVersion` | customerId, effectiveFrom, quantities | 일반적인 "앞으로 바뀜" |
+| `pattern.addVersion` | customerId, effectiveFrom, quantities, quantityMode? | 일반적인 "앞으로 바뀜". quantityMode(`fixed`/`daily`)를 안 주면 그날 쓰던 방식을 잇는다 |
 | `pattern.correctVersion` | versionId, 새 값 | **입력 실수 정정** 전용. 잠금 검사 대상 |
 | `pattern.removeVersion` | versionId | 정정 전용 |
 | `price.addStoreVersion` | effectiveFrom, unitPrice | |
@@ -54,7 +54,7 @@
 | `dayOverride.set` | customerId, date, quantity?, unitPrice?, notes | 있으면 교체 |
 | `dayOverride.clear` | customerId, date | |
 | `adjustment.add` / `update` / `remove` | ... | |
-| `invoice.issue` | customerId, month | 스냅샷 생성 |
+| `invoice.issue` | customerId, month | 스냅샷 생성. 매일 주문받는 곳은 오늘까지 안 적은 날이 있으면 `UNCONFIRMED_DAYS`(detail = 날짜 목록)로 거절. `invoice.reissue`도 같음 |
 | `invoice.reissue` | customerId, month, reason | 기존 void + 새 버전 |
 | `invoice.void` | invoiceId, reason | |
 | `payment.add` / `update` / `remove` | ... | |

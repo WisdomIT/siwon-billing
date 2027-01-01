@@ -11,7 +11,7 @@ import {
   type DbState,
   type Quantities,
 } from '@siwon/commands';
-import { dates, resolveVersion } from '@siwon/engine';
+import { dates, resolveVersion, type QuantityMode } from '@siwon/engine';
 import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
@@ -25,7 +25,12 @@ import { PatternEditor, patternText, weeklyCount } from '../ui/PatternEditor';
 import { choiceLabel, choiceToInput, PricePicker, type PriceChoice } from '../ui/PricePicker';
 import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
 
-type What = 'pattern' | 'price';
+type What = 'pattern' | 'price' | 'mode';
+
+const MODE_TEXT: Record<QuantityMode, string> = {
+  fixed: '늘 같아요 (요일마다 정해진 인분)',
+  daily: '매일 달라요 (그날 문자로 받아서 적어요)',
+};
 
 function qtyOn(state: DbState, customerId: number, date: string): number {
   try {
@@ -78,7 +83,10 @@ export function ChangeWizard({
   const { apply, preview } = useApply();
   const today = localClock().today;
   const rules = customerRules(state, customer.id);
-  const currentPattern = resolveVersion(rules.patternVersions, today)?.quantities ?? {};
+  const currentVersion = resolveVersion(rules.patternVersions, today);
+  const currentPattern = currentVersion?.quantities ?? {};
+  const currentMode: QuantityMode = currentVersion?.quantityMode ?? 'fixed';
+  const [mode, setMode] = useState<QuantityMode>(currentMode === 'daily' ? 'fixed' : 'daily');
   const [what, setWhat] = useState<What>('pattern');
   const [pattern, setPattern] = useState<Quantities>({ ...currentPattern });
   const [start, setStart] = useState(() => defaultStartDate(state));
@@ -92,6 +100,8 @@ export function ChangeWizard({
   const beforeCount = weeklyCount(currentPattern);
   const afterCount = weeklyCount(pattern);
   const countChanged = what === 'pattern' && afterCount !== beforeCount && afterCount > 0;
+  /** 바꾸는 날부터 인분을 그날그날 적는 곳인지 (미리보기 안내용) */
+  const dailyAfter = what === 'mode' ? mode === 'daily' : currentMode === 'daily';
   const currentPriceText = customerPriceLabel(state, customer.id, start).label;
 
   const commands: Command[] = [];
@@ -121,6 +131,18 @@ export function ChangeWizard({
         }
       }
     }
+  } else if (what === 'mode') {
+    // 요일·보통 인분은 그날 쓰던 그대로 두고 방식만 바꾼다
+    const at = resolveVersion(rules.patternVersions, start);
+    if (mode === (at?.quantityMode ?? 'fixed')) ready = false;
+    commands.push({
+      type: 'pattern.addVersion',
+      customerId: customer.id,
+      effectiveFrom: start,
+      quantities: { ...(at?.quantities ?? {}) },
+      quantityMode: mode,
+    });
+    summary = `${customer.name} ${dayLabel(start, false)}부터 인분 ${mode === 'daily' ? '매일 적기' : '늘 같게'}`;
   } else {
     const input = choiceToInput(price);
     if (!input || !price) ready = false;
@@ -174,6 +196,12 @@ export function ChangeWizard({
           <input type="radio" checked={what === 'price'} onChange={() => setWhat('price')} />
           기준 가격
         </label>
+        {customer.type === 'company' && (
+          <label className="choice">
+            <input type="radio" checked={what === 'mode'} onChange={() => setWhat('mode')} />
+            인분 받는 방식
+          </label>
+        )}
       </fieldset>
 
       <div className="step">
@@ -184,6 +212,12 @@ export function ChangeWizard({
               지금: {patternText(currentPattern, customer.type, customer.unit_label)} (주{' '}
               {beforeCount}회)
             </p>
+            {currentMode === 'daily' && (
+              <p className="muted small">
+                매일 인분을 적는 곳이에요. 여기 숫자는 보통 인분(참고)이고, 요일은 인분을 적을
+                날이에요.
+              </p>
+            )}
             <PatternEditor
               type={customer.type}
               unitLabel={customer.unit_label}
@@ -238,6 +272,28 @@ export function ChangeWizard({
               </div>
             )}
           </>
+        ) : what === 'mode' ? (
+          <>
+            <p className="muted small">지금: {MODE_TEXT[currentMode]}</p>
+            <fieldset className="choices">
+              {(['fixed', 'daily'] as const).map((m) => (
+                <label key={m} className="choice">
+                  <input
+                    type="radio"
+                    name="wizard-mode"
+                    checked={mode === m}
+                    onChange={() => setMode(m)}
+                  />
+                  {MODE_TEXT[m]}
+                </label>
+              ))}
+            </fieldset>
+            <p className="muted small">
+              {mode === 'daily'
+                ? '바꾼 날부터는 그날 받은 인분을 적어야 해요. 안 적은 날은 0인분으로 계산돼요.'
+                : '바꾼 날부터는 적지 않아도 요일마다 정해진 인분으로 계산돼요.'}
+            </p>
+          </>
         ) : (
           <>
             <p className="muted small">지금: {currentPriceText}</p>
@@ -290,7 +346,14 @@ export function ChangeWizard({
               {monthLabel(month)} 합계: {monthSummary(state, customer, month)} →{' '}
               <strong>{monthSummary(after, customer, month)}</strong>
             </p>
+            {dailyAfter && (
+              <p className="muted small">
+                {dayLabel(start, false)}부터는 인분을 적은 날만 합계에 들어가요.
+              </p>
+            )}
           </>
+        ) : what === 'mode' ? (
+          <p className="muted">지금과 다른 방식을 골라 주세요.</p>
         ) : countChanged && alsoPrice === null ? (
           <p className="muted">위에서 기준 가격을 어떻게 할지 골라 주세요.</p>
         ) : (

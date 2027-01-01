@@ -18,6 +18,7 @@ pub const MIGRATIONS: &[(i64, &str)] = &[
         3,
         include_str!("../migrations/0003_store_day_exceptions.sql"),
     ),
+    (4, include_str!("../migrations/0004_quantity_mode.sql")),
 ];
 
 pub struct TableDef {
@@ -84,6 +85,7 @@ pub const TABLES: &[TableDef] = &[
             "sun",
             "created_seq",
             "created_at",
+            "quantity_mode",
         ],
     },
     TableDef {
@@ -922,7 +924,7 @@ mod tests {
     fn foreign_keys_enforced() {
         let mut conn = fresh();
         let pattern = json!({"id": 1, "customer_id": 42, "effective_from": "2026-12-01", "mon": 1,
-            "tue": 0, "wed": 0, "thu": 0, "fri": 0, "sat": 0, "sun": 0, "created_seq": 1,
+            "tue": 0, "wed": 0, "thu": 0, "fri": 0, "sat": 0, "sun": 0, "quantity_mode": "fixed", "created_seq": 1,
             "created_at": "2026-12-01T10:00:00+09:00"});
         let err = apply_mutations(&mut conn, 1, &[m("pattern_versions", None, Some(pattern))])
             .unwrap_err();

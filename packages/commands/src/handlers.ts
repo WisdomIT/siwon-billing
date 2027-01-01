@@ -2,7 +2,8 @@
  * 명령 하나 → 검증 + 행 단위 변경(Mutation) 목록.
  * 상태를 직접 바꾸지 않는다. 같은 batch 안의 다음 명령은 앞 명령을 적용한 상태를 본다.
  */
-import { dates, type Weekday, type YM } from '@siwon/engine';
+import { dates, resolveVersion, type QuantityMode, type Weekday, type YM } from '@siwon/engine';
+import { computeMonth } from './bridge';
 import { buildInvoiceSnapshot } from './snapshot';
 import { CommandError } from './errors';
 import { formatBizNo, formatPhone } from './phone';
@@ -50,6 +51,39 @@ function quantitiesRow(q: unknown): Pick<PatternVersionRow, Weekday> {
     row[w] = src[w] === undefined ? 0 : int(src[w], '수량', { min: 0, max: MAX_QUANTITY });
   }
   return row;
+}
+
+const QUANTITY_MODES: readonly QuantityMode[] = ['fixed', 'daily'];
+
+function quantityMode(value: unknown): QuantityMode {
+  return oneOf(value, QUANTITY_MODES, '수량을 정하는 방식');
+}
+
+/** 그날 이 고객에게 적용되는 방식 (버전이 없으면 fixed) */
+function quantityModeAt(state: DbState, customerId: number, date: string): QuantityMode {
+  const versions = state.pattern_versions
+    .filter((r) => r.customer_id === customerId)
+    .map((r) => ({ effectiveFrom: r.effective_from, createdSeq: r.created_seq, row: r }));
+  return resolveVersion(versions, date)?.row.quantity_mode ?? 'fixed';
+}
+
+const md = (d: string) => `${Number(d.slice(5, 7))}/${Number(d.slice(8))}`;
+
+/**
+ * 매일 주문받는 곳은 오늘까지 수량을 다 적어야 발행할 수 있다 (BILLING_LOGIC §11).
+ * 안 적은 날은 0으로 계산되므로, 빠뜨린 채 발행하면 덜 청구된다.
+ */
+function assertAllEntered(state: DbState, customer: CustomerRow, month: YM, today: string): void {
+  const missing = computeMonth(state, customer.id, month)
+    .calendar.unconfirmed.map((u) => u.date)
+    .filter((d) => d <= today);
+  if (!missing.length) return;
+  const shown = missing.slice(0, 5).map(md).join(', ') + (missing.length > 5 ? ' …' : '');
+  throw new CommandError(
+    'UNCONFIRMED_DAYS',
+    `${customer.name}: 주문 수량을 안 적은 날이 ${missing.length}일 있어요 (${shown}). 그날 수량을 적은 뒤 발행해 주세요. 주문이 없던 날은 0을 적어 주세요.`,
+    missing.join(','),
+  );
 }
 
 function customerFields(c: Partial<CustomerFields>, base: CustomerFields): CustomerFields {
@@ -169,6 +203,7 @@ function buildInvoiceRow(
   ctx: HandlerContext,
 ): InvoiceRow {
   const snapshot = buildInvoiceSnapshot(state, customer, month, ctx);
+  assertAllEntered(state, customer, month, ctx.today);
   return {
     id,
     customer_id: customer.id,
@@ -248,6 +283,10 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
           customer_id: id,
           effective_from: effectiveFrom,
           ...quantitiesRow(cmd.initialPattern.quantities),
+          quantity_mode:
+            cmd.initialPattern.quantityMode === undefined
+              ? 'fixed'
+              : quantityMode(cmd.initialPattern.quantityMode),
           created_seq: ctx.seq,
           created_at: now,
         }),
@@ -311,14 +350,21 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
     case 'pattern.addVersion': {
       const c = getCustomer(state, cmd.customerId);
       const id = pickId(cmd.id, state.pattern_versions, nextId(state, 'pattern_versions'));
+      const effectiveFrom = ymd(cmd.effectiveFrom, '바뀌는');
+      // 방식을 말하지 않으면 그날 쓰던 방식을 그대로 잇는다(요일만 바꿨는데 방식이 바뀌면 안 된다)
+      const mode =
+        cmd.quantityMode === undefined
+          ? quantityModeAt(state, c.id, effectiveFrom)
+          : quantityMode(cmd.quantityMode);
       return {
-        resolved: { ...cmd, id },
+        resolved: { ...cmd, id, quantityMode: mode },
         mutations: [
           put(state, 'pattern_versions', {
             id,
             customer_id: c.id,
-            effective_from: ymd(cmd.effectiveFrom, '바뀌는'),
+            effective_from: effectiveFrom,
             ...quantitiesRow(cmd.quantities),
+            quantity_mode: mode,
             created_seq: ctx.seq,
             created_at: now,
           }),
@@ -330,7 +376,11 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
       const v = state.pattern_versions.find((r) => r.id === cmd.versionId);
       if (!v) throw new CommandError('NOT_FOUND', '고칠 배달 요일 기록을 찾지 못했어요.');
       getCustomer(state, v.customer_id);
-      if (cmd.effectiveFrom === undefined && cmd.quantities === undefined) {
+      if (
+        cmd.effectiveFrom === undefined &&
+        cmd.quantities === undefined &&
+        cmd.quantityMode === undefined
+      ) {
         throw new CommandError('INVALID_INPUT', '고칠 내용을 넣어 주세요.');
       }
       return {
@@ -341,6 +391,9 @@ export function handle(state: DbState, cmd: Command, ctx: HandlerContext): Handl
             effective_from:
               cmd.effectiveFrom === undefined ? v.effective_from : ymd(cmd.effectiveFrom, '바뀌는'),
             ...(cmd.quantities !== undefined && quantitiesRow(cmd.quantities)),
+            ...(cmd.quantityMode !== undefined && {
+              quantity_mode: quantityMode(cmd.quantityMode),
+            }),
           }),
         ],
       };

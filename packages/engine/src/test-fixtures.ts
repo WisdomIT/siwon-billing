@@ -7,6 +7,7 @@ import type {
   CustomerRules,
   DayOverride,
   PatternVersion,
+  QuantityMode,
   StorePriceVersion,
   StoreDay,
   StoreDayException,
@@ -20,7 +21,13 @@ export const pattern = (
   effectiveFrom: string,
   quantities: PatternVersion['quantities'],
   createdSeq = nextSeq(),
-): PatternVersion => ({ effectiveFrom, quantities, createdSeq });
+  quantityMode?: QuantityMode,
+): PatternVersion => ({
+  effectiveFrom,
+  quantities,
+  createdSeq,
+  ...(quantityMode && { quantityMode }),
+});
 
 export const storePrice = (
   effectiveFrom: string,
@@ -59,6 +66,14 @@ export const ACOMPANY: CustomerRules = {
   priceVersions: [fixedPrice('2026-11-01', 6000, 6)],
 };
 
+/** B회사(인분, 매일 주문받음): 월~금 보통 30 from 2026-12-01, 단가 fixed 6,500 */
+export const BCOMPANY: CustomerRules = {
+  patternVersions: [
+    pattern('2026-12-01', { mon: 30, tue: 30, wed: 30, thu: 30, fri: 30 }, 7, 'daily'),
+  ],
+  priceVersions: [fixedPrice('2026-12-01', 6500, 8)],
+};
+
 export function withRules(
   base: CustomerRules,
   extra: { patterns?: PatternVersion[]; prices?: CustomerPriceVersion[] },
@@ -91,6 +106,9 @@ export function calendar(
 
 /** 배달일을 '일' 숫자로 */
 export const dayNums = (r: CalendarResult) => r.days.map((d) => Number(d.date.slice(8)));
+/** 안 적은 날을 '일' 숫자로 */
+export const unconfirmedNums = (r: CalendarResult) =>
+  r.unconfirmed.map((d) => Number(d.date.slice(8)));
 export const totalQty = (r: CalendarResult) => r.days.reduce((s, d) => s + d.quantity, 0);
 /** [단가, 수량, 금액] 목록 */
 export const lineTuples = (r: CalendarResult) =>

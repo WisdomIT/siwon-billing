@@ -56,7 +56,9 @@ CREATE TABLE pattern_versions (
   fri INTEGER NOT NULL DEFAULT 0, sat INTEGER NOT NULL DEFAULT 0,
   sun INTEGER NOT NULL DEFAULT 0,          -- 요일별 수량, 0 = 없음
   created_seq    INTEGER NOT NULL,
-  created_at     TEXT NOT NULL
+  created_at     TEXT NOT NULL,
+  -- 0004: 'fixed' = 요일별 수량 그대로 | 'daily' = 그날그날 주문을 받아 적음(요일별 수량은 보통 인분)
+  quantity_mode  TEXT NOT NULL DEFAULT 'fixed' CHECK (quantity_mode IN ('fixed','daily'))
 );
 CREATE INDEX ix_pattern_customer ON pattern_versions(customer_id, effective_from);
 
@@ -180,6 +182,7 @@ CREATE TABLE command_log (
 - `created_seq`는 `command_log.seq`를 그대로 쓴다(명령 하나당 seq 하나).
 - `payload_json`에는 적용할 때 정해진 id까지 채운 명령을 저장한다(다시 실행 시 같은 id). `inverse_json`은 그 명령이 바꾼 행의 '바뀌기 전 값' 목록이다(HISTORY D36).
 - 잠금 기준일은 저장하지 않는다. `settings.auto_lock = '1'`이면 '오늘 − 1일'로 계산한다(D37). `meta`에는 `schema_version`, `app_version_last_run`만 둔다.
+- 매일 주문받는 곳(`quantity_mode='daily'`)의 그날 인분은 따로 테이블을 두지 않고 `day_overrides.quantity`에 적는다. "적었는지"는 그 행이 있는지로 안다(0도 적은 것).
 - `day_overrides`는 (고객, 날짜)당 1행. "이날만 바꾸기"를 해제하면 행 삭제(역명령으로 복원 가능).
 - `store_days`도 날짜당 1행.
 - `snapshot_json`에는 고객 표시 이름, 가게 정보, 단위 표기까지 넣는다. 나중에 고객 이름이 바뀌어도 발행본은 그대로여야 한다.

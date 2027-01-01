@@ -62,6 +62,18 @@ function seed(): void {
           },
           initialPrice: { mode: 'plan', planId: 3 },
         },
+        {
+          // 매일 주문받는 곳 (TEST_CASES "매일 주문받는 곳"의 B회사와 같은 모양)
+          type: 'customer.create',
+          customerType: 'company',
+          name: 'B회사',
+          initialPattern: {
+            effectiveFrom: '2026-12-01',
+            quantities: { mon: 30, tue: 30, wed: 30, thu: 30, fri: 30 },
+            quantityMode: 'daily',
+          },
+          initialPrice: { mode: 'fixed', unitPrice: 6500 },
+        },
       ],
     },
     { today: '2026-12-01', now: '2026-12-01T09:00:00+09:00' },

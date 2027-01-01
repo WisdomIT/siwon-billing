@@ -7,10 +7,10 @@ import {
   type CustomerType,
   type Quantities,
 } from '@siwon/commands';
-import { dates } from '@siwon/engine';
+import { dates, type QuantityMode } from '@siwon/engine';
 import { useState } from 'react';
 import { useData } from '../data/useData';
-import { dayLabel, monthLabel, won } from '../lib/format';
+import { WEEKDAYS, dayLabel, monthLabel, won } from '../lib/format';
 import { activePlans } from '../lib/prices';
 import { useApply } from '../ui/apply';
 import { Notice } from '../ui/Notice';
@@ -32,6 +32,17 @@ export function CustomerNew({ onDone }: Props) {
   const [bizNo, setBizNo] = useState('');
   const [contact, setContact] = useState('');
   const [pattern, setPattern] = useState<Quantities>({});
+  // 회사: 인분이 늘 같은 곳 / 그날그날 문자로 받는 곳
+  const [mode, setMode] = useState<QuantityMode>('fixed');
+  // 매일 받는 곳은 기본으로 월~금에 들어간다
+  const [dailyDays, setDailyDays] = useState<Quantities>({
+    mon: 1,
+    tue: 1,
+    wed: 1,
+    thu: 1,
+    fri: 1,
+  });
+  const [usual, setUsual] = useState('');
   const [price, setPrice] = useState<PriceChoice | null>(() => {
     const first = activePlans(state)[0];
     return first ? { kind: 'plan', planId: first.id } : null;
@@ -39,6 +50,12 @@ export function CustomerNew({ onDone }: Props) {
   const [start, setStart] = useState(() => defaultStartDate(state));
   const unitLabel = type === 'company' ? '인분' : '회';
   const priceInput = choiceToInput(price);
+  const daily = type === 'company' && mode === 'daily';
+  // 매일 받는 곳의 요일별 수량 = 보통 인분(참고). 청구는 그날 적은 인분으로 한다
+  const usualQty = Math.max(1, Math.floor(Number(usual) || 0));
+  const quantities: Quantities = daily
+    ? Object.fromEntries(WEEKDAYS.filter((w) => (dailyDays[w] ?? 0) > 0).map((w) => [w, usualQty]))
+    : pattern;
 
   const cmd: Command = {
     type: 'customer.create',
@@ -49,7 +66,11 @@ export function CustomerNew({ onDone }: Props) {
     ...(address.trim() && { address }),
     ...(type === 'company' && bizNo.trim() && { bizNo }),
     ...(type === 'company' && contact.trim() && { contactName: contact }),
-    initialPattern: { effectiveFrom: start, quantities: pattern },
+    initialPattern: {
+      effectiveFrom: start,
+      quantities,
+      ...(daily && { quantityMode: 'daily' as const }),
+    },
     ...(priceInput && { initialPrice: priceInput }),
   };
   const summary = `${name.trim() || '새 고객'} 등록`;
@@ -63,7 +84,9 @@ export function CustomerNew({ onDone }: Props) {
     try {
       const r = computeMonth(result.prepared.nextState, created.id, month);
       const count = r.calendar.days.reduce((s, d) => s + d.quantity, 0);
-      previewText = `${monthLabel(month)}: ${count}${unitLabel} ${won(r.draft.total)} (${dayLabel(start, false)}부터)`;
+      previewText = daily
+        ? `${dayLabel(start, false)}부터 인분을 적는 대로 계산돼요. (${monthLabel(month)}에 적을 날 ${r.calendar.unconfirmed.length}일)`
+        : `${monthLabel(month)}: ${count}${unitLabel} ${won(r.draft.total)} (${dayLabel(start, false)}부터)`;
     } catch {
       previewText = null;
     }
@@ -74,7 +97,7 @@ export function CustomerNew({ onDone }: Props) {
     if (ready && (await apply([cmd], summary))) onDone(created?.id ?? null);
   };
 
-  const n = weeklyCount(pattern);
+  const n = weeklyCount(quantities);
 
   return (
     <section className="page">
@@ -139,7 +162,44 @@ export function CustomerNew({ onDone }: Props) {
         배달 요일{type === 'company' ? '과 인분' : ''}
         {n > 0 && <span className="muted small"> · 주 {n}회</span>}
       </h3>
-      <PatternEditor type={type} unitLabel={unitLabel} value={pattern} onChange={setPattern} />
+      {type === 'company' && (
+        <fieldset className="choices">
+          <legend>인분은 어떻게 정해지나요?</legend>
+          <label className="choice">
+            <input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} />늘
+            같아요 (요일마다 정해진 인분)
+          </label>
+          <label className="choice">
+            <input type="radio" checked={mode === 'daily'} onChange={() => setMode('daily')} />
+            매일 달라요 (그날 문자로 받아서 적어요)
+          </label>
+        </fieldset>
+      )}
+      {daily ? (
+        <>
+          <PatternEditor
+            type="household"
+            unitLabel={unitLabel}
+            value={dailyDays}
+            onChange={setDailyDays}
+          />
+          <label className="inline-field">
+            보통 몇 인분인가요? (참고용, 비워 둬도 돼요)
+            <input
+              inputMode="numeric"
+              value={usual}
+              placeholder="예: 30"
+              onChange={(e) => setUsual(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+            />
+          </label>
+          <p className="muted small">
+            이 요일마다 그날 받은 인분을 적어야 해요. 안 적은 날은 0인분으로 계산되고, 다 적어야
+            영수증을 발행할 수 있어요.
+          </p>
+        </>
+      ) : (
+        <PatternEditor type={type} unitLabel={unitLabel} value={pattern} onChange={setPattern} />
+      )}
 
       <h3>기준 가격</h3>
       <PricePicker state={state} date={start} value={price} onChange={setPrice} name="new-price" />

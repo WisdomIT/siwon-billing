@@ -79,7 +79,12 @@ export function customerRules(state: DbState, customerId: number): CustomerRules
     .map((r) => {
       const quantities: PatternVersion['quantities'] = {};
       for (const w of WEEKDAYS) if (r[w] > 0) quantities[w] = r[w];
-      return { effectiveFrom: r.effective_from, createdSeq: r.created_seq, quantities };
+      return {
+        effectiveFrom: r.effective_from,
+        createdSeq: r.created_seq,
+        quantities,
+        quantityMode: r.quantity_mode,
+      };
     });
   const priceVersions: CustomerPriceVersion[] = state.customer_price_versions
     .filter((r) => r.customer_id === customerId)

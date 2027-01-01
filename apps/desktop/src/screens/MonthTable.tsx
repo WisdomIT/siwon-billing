@@ -1,6 +1,7 @@
 /**
  * 월 표 (UX.md 메인 화면): 행 = 고객, 열 = 날짜. 금액은 엔진 결과만 쓴다.
  * 가정 칸: 클릭/Space로 켜기·끄기. 회사 칸: 클릭/숫자 키로 수량 입력.
+ * 매일 주문받는 곳: 안 적은 칸을 강조한다. 칸을 눌러 들어갔다 나오면 그 값(0 포함)으로 적힌다.
  * 오른쪽 클릭: 이날만 단가·문구·메모. 날짜 머리 클릭: 가게 일정.
  * 키보드: 방향키 이동, Space/Enter, 숫자, Ctrl+Z.
  */
@@ -9,7 +10,8 @@ import { dates, type YM } from '@siwon/engine';
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
-import { baseQuantityOn, monthView, quantityText, unitText, type CellView } from '../lib/cells';
+import { baseQuantityOn, cellText, monthView, unitText, type CellView } from '../lib/cells';
+import { entryCommand } from '../lib/daily';
 import { WEEKDAY_KO, dayLabel, daysOfMonth, won } from '../lib/format';
 import { useApply } from '../ui/apply';
 import { matchesCustomer } from './Customers';
@@ -21,6 +23,8 @@ interface Props {
   onOpenStoreDay: (date: string) => void;
   onOpenCustomer: (id: number) => void;
   onNewCustomer: () => void;
+  /** 이 칸을 바로 열어 둔다 (마감 화면의 [적으러 가기]). 바뀔 때마다 key를 바꿔 새로 그린다 */
+  target?: { customerId: number; date: string } | undefined;
 }
 
 type KindFilter = 'all' | 'household' | 'company';
@@ -39,7 +43,13 @@ export function activeCustomers(customers: readonly CustomerRow[]): CustomerRow[
     .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
 }
 
-export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustomer }: Props) {
+export function MonthTable({
+  month,
+  onOpenStoreDay,
+  onOpenCustomer,
+  onNewCustomer,
+  target,
+}: Props) {
   const state = useData();
   const { apply } = useApply();
   const today = localClock().today;
@@ -47,14 +57,27 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
   const [query, setQuery] = useState('');
   const [kind, setKind] = useState<KindFilter>('all');
   const allActive = useMemo(() => activeCustomers(state.customers), [state.customers]);
-  const customers = useMemo(
-    () => allActive.filter((c) => (kind === 'all' || c.type === kind) && matchesCustomer(c, query)),
-    [allActive, kind, query],
-  );
-  const views = useMemo(
-    () => customers.map((c) => monthView(state, c, month, days)),
-    [state, customers, month, days],
-  );
+  const [onlyMissing, setOnlyMissing] = useState(false);
+  /** 오늘까지 안 적은 날 수 */
+  const missingCount = (v: { cells: CellView[] }) =>
+    v.cells.filter((c) => c.unconfirmed && c.date <= today).length;
+  const { customers, views, anyDaily, missingTotal } = useMemo(() => {
+    const all = allActive.map((c) => ({ c, v: monthView(state, c, month, days) }));
+    const count = (v: { cells: CellView[] }) =>
+      v.cells.filter((c) => c.unconfirmed && c.date <= today).length;
+    const shown = all.filter(
+      ({ c, v }) =>
+        (kind === 'all' || c.type === kind) &&
+        matchesCustomer(c, query) &&
+        (!onlyMissing || count(v) > 0),
+    );
+    return {
+      customers: shown.map((x) => x.c),
+      views: shown.map((x) => x.v),
+      anyDaily: all.some(({ v }) => v.cells.some((c) => c.dailySlot)),
+      missingTotal: all.reduce((n, { v }) => n + count(v), 0),
+    };
+  }, [allActive, state, month, days, kind, query, onlyMissing, today]);
   const holidays = useMemo(
     () => new Map(state.holidays.map((h) => [h.date, h.name])),
     [state.holidays],
@@ -64,8 +87,21 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
     [state.store_days],
   );
 
-  const [focus, setFocus] = useState({ r: 0, c: Math.max(0, days.indexOf(today)) });
-  const [editing, setEditing] = useState<Editing | null>(null);
+  // 처음 그릴 때는 거르기가 없으므로 줄 순서 = allActive 순서
+  const targetCell = (() => {
+    if (!target) return null;
+    const r = allActive.findIndex((c) => c.id === target.customerId);
+    const c = days.indexOf(target.date);
+    return r >= 0 && c >= 0 ? { r, c } : null;
+  })();
+  const [focus, setFocus] = useState(
+    () => targetCell ?? { r: 0, c: Math.max(0, days.indexOf(today)) },
+  );
+  const [editing, setEditing] = useState<Editing | null>(() => {
+    if (!targetCell) return null;
+    const cell = views[targetCell.r]?.cells[targetCell.c];
+    return { ...targetCell, value: String(cell?.quantity ?? 0), select: true };
+  });
   const [dialog, setDialog] = useState<{ customer: CustomerRow; date: string } | null>(null);
   const cellRefs = useRef(new Map<string, HTMLButtonElement>());
   const cancelEdit = useRef(false);
@@ -84,7 +120,16 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
     cellRefs.current.get(`${nr}-${nc}`)?.focus();
   };
 
-  const setQuantity = async (customer: CustomerRow, date: string, q: number) => {
+  const setQuantity = async (customer: CustomerRow, date: string, q: number, daily = false) => {
+    if (daily) {
+      // 적는 날은 '원래대로'가 없다. 0도 그대로 적는다(주문 없음)
+      const label = `${customer.name} ${dayLabel(date, false)}`;
+      await apply(
+        [entryCommand(state, customer.id, date, q)],
+        q === 0 ? `${label} 주문 없음` : `${label} ${unitText(customer, q)}`,
+      );
+      return;
+    }
     const o = state.day_overrides.find((x) => x.customer_id === customer.id && x.date === date);
     const base = baseQuantityOn(state, customer.id, date);
     const label = `${customer.name} ${dayLabel(date, false)}`;
@@ -136,7 +181,7 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
       setEditing({
         r,
         c,
-        value: initial ?? (cell.quantity ? String(cell.quantity) : ''),
+        value: initial ?? (cell.quantity || cell.dailySlot ? String(cell.quantity) : ''),
         select: initial === undefined,
       });
   };
@@ -151,7 +196,10 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
     if (!customer || !cell) return;
     const q = value.trim() === '' ? 0 : Number(value);
     if (!Number.isInteger(q) || q < 0) return;
-    if (q !== cell.quantity) await setQuantity(customer, cell.date, q);
+    // 안 적은 칸은 들어갔다 나오기만 해도 그 값(0 포함)으로 적는다
+    if (q !== cell.quantity || cell.unconfirmed) {
+      await setQuantity(customer, cell.date, q, cell.dailySlot);
+    }
   };
 
   const onCellKey = (e: KeyboardEvent<HTMLButtonElement>, r: number, c: number) => {
@@ -175,7 +223,9 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
       e.preventDefault();
       const customer = customers[r];
       const cell = views[r]?.cells[c];
-      if (customer && cell && cell.quantity > 0) void setQuantity(customer, cell.date, 0);
+      if (customer && cell && cell.quantity > 0) {
+        void setQuantity(customer, cell.date, 0, cell.dailySlot);
+      }
     }
   };
 
@@ -217,6 +267,16 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
             </button>
           ))}
         </div>
+        {anyDaily && (
+          <button
+            className={onlyMissing ? 'filter-missing on' : 'filter-missing'}
+            aria-pressed={onlyMissing}
+            disabled={missingTotal === 0 && !onlyMissing}
+            onClick={() => setOnlyMissing((v) => !v)}
+          >
+            인분 안 적은 곳만{missingTotal > 0 ? ` (${missingTotal}일)` : ''}
+          </button>
+        )}
         <span className="muted">
           {customers.length === allActive.length
             ? `${allActive.length}곳`
@@ -227,7 +287,9 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
         </button>
       </div>
       {customers.length === 0 ? (
-        <p className="muted empty-row">'{query}'에 맞는 고객이 없어요.</p>
+        <p className="muted empty-row">
+          {query ? `'${query}'에 맞는 고객이 없어요.` : '여기에 맞는 고객이 없어요.'}
+        </p>
       ) : (
         <div className="table-wrap">
           <table className="month-table">
@@ -271,13 +333,19 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
                 const v = views[r];
                 if (!v) return null;
                 const count = v.cells.reduce((s, c) => s + c.quantity, 0);
+                const missing = missingCount(v);
+                const daily = v.cells.some((c) => c.dailySlot);
                 return (
                   <tr key={customer.id}>
                     <th className="name-col">
                       <button className="link" onClick={() => onOpenCustomer(customer.id)}>
                         {customer.name}
                       </button>
-                      <span className="kind">{customer.type === 'company' ? '회사' : '가정'}</span>
+                      <span className="kind">
+                        {customer.type === 'company' ? '회사' : '가정'}
+                        {daily ? ' · 매일' : ''}
+                      </span>
+                      {missing > 0 && <span className="missing-badge">안 적음 {missing}일</span>}
                     </th>
                     {v.cells.map((cell, c) => {
                       const isEditing = editing?.r === r && editing.c === c;
@@ -288,6 +356,9 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
                         cell.movedIn ? 'moved' : '',
                         cell.movedOut ? 'moved-out' : '',
                         cell.date === today ? 'today' : '',
+                        cell.unconfirmed && cell.date < today ? 'missing' : '',
+                        cell.unconfirmed && cell.date === today ? 'due' : '',
+                        cell.unconfirmed && cell.date > today ? 'later' : '',
                       ].join(' ');
                       return (
                         <td key={cell.date} className={cls}>
@@ -340,7 +411,11 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
                               }}
                               tabIndex={focus.r === r && focus.c === c ? 0 : -1}
                               title={cell.reasons.join('\n')}
-                              aria-label={`${customer.name} ${dayLabel(cell.date)}: ${unitText(customer, cell.quantity)}`}
+                              aria-label={`${customer.name} ${dayLabel(cell.date)}: ${
+                                cell.unconfirmed
+                                  ? '인분 안 적음'
+                                  : unitText(customer, cell.quantity)
+                              }`}
                               onFocus={() => setFocus({ r, c })}
                               onClick={() => activate(r, c)}
                               onKeyDown={(e) => onCellKey(e, r, c)}
@@ -349,7 +424,9 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
                                 setDialog({ customer, date: cell.date });
                               }}
                             >
-                              {quantityText(customer, cell.quantity)}
+                              {cell.unconfirmed && cell.date > today
+                                ? ''
+                                : cellText(customer, cell)}
                               {cell.warning && <span className="dot" aria-hidden />}
                             </button>
                           )}
@@ -400,6 +477,11 @@ export function MonthTable({ month, onOpenStoreDay, onOpenCustomer, onNewCustome
         <li>
           <span className="sw warn-dot" /> 확인이 필요한 칸
         </li>
+        {anyDaily && (
+          <li>
+            <span className="sw missing" /> 인분을 안 적은 칸
+          </li>
+        )}
         <li className="muted">칸을 오른쪽 클릭하면 이날만 단가·메모를 바꿀 수 있어요.</li>
       </ul>
       {dialog && (

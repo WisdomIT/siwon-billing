@@ -26,6 +26,7 @@ import { Settings } from './screens/Settings';
 import { Setup } from './screens/Setup';
 import { Sidebar } from './screens/Sidebar';
 import { ApplyProvider, useApply } from './ui/apply';
+import { OrderDialog } from './ui/OrderDialog';
 import { StoreDayDialog } from './ui/StoreDayDialog';
 import { UpdateContext } from './updater/context';
 import { UpdateDialog } from './updater/UpdateDialog';
@@ -106,6 +107,16 @@ function Shell() {
   const [storeDay, setStoreDay] = useState<{ date: string; mode?: 'closed' | 'normal' } | null>(
     null,
   );
+  const [orderDate, setOrderDate] = useState<string | null>(null);
+  /** 월 표에서 바로 열어 둘 칸 (마감 화면의 [적으러 가기]) */
+  const [target, setTarget] = useState<{ customerId: number; date: string; n: number } | null>(
+    null,
+  );
+  const goToCell = (customerId: number, date: string) => {
+    setMonth(dates.monthOf(date));
+    setTarget((t) => ({ customerId, date, n: (t?.n ?? 0) + 1 }));
+    setView({ kind: 'month' });
+  };
   const openStoreDay = (date: string, mode?: 'closed' | 'normal') =>
     setStoreDay(mode ? { date, mode } : { date });
 
@@ -191,10 +202,13 @@ function Shell() {
           month={month}
           onOpenStoreDay={openStoreDay}
           onOpenPayments={() => go('payments')}
+          onOpenOrders={setOrderDate}
         />
         <main className="main">
           {view.kind === 'month' && (
             <MonthTable
+              key={target?.n ?? 0}
+              target={target ?? undefined}
               month={month}
               onOpenStoreDay={openStoreDay}
               onOpenCustomer={openCustomer}
@@ -212,11 +226,12 @@ function Shell() {
             />
           )}
           {view.kind === 'newCustomer' && <CustomerNew onDone={() => go(view.back)} />}
-          {view.kind === 'closing' && <Closing month={month} />}
+          {view.kind === 'closing' && <Closing month={month} onGoToCell={goToCell} />}
           {view.kind === 'payments' && <Payments />}
           {view.kind === 'settings' && <Settings />}
         </main>
       </div>
+      {orderDate && <OrderDialog initialDate={orderDate} onClose={() => setOrderDate(null)} />}
       {storeDay && (
         <StoreDayDialog
           date={storeDay.date}
