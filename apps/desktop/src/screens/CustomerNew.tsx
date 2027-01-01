@@ -85,7 +85,7 @@ export function CustomerNew({ onDone }: Props) {
       const r = computeMonth(result.prepared.nextState, created.id, month);
       const count = r.calendar.days.reduce((s, d) => s + d.quantity, 0);
       previewText = daily
-        ? `${dayLabel(start, false)}부터 인분을 적는 대로 계산돼요. (${monthLabel(month)}에 적을 날 ${r.calendar.unconfirmed.length}일)`
+        ? `${dayLabel(start, false)}부터 입력한 인원으로 계산돼요. (${monthLabel(month)} 입력일 ${r.calendar.unconfirmed.length}일)`
         : `${monthLabel(month)}: ${count}${unitLabel} ${won(r.draft.total)} (${dayLabel(start, false)}부터)`;
     } catch {
       previewText = null;
@@ -164,14 +164,14 @@ export function CustomerNew({ onDone }: Props) {
       </h3>
       {type === 'company' && (
         <fieldset className="choices">
-          <legend>인분은 어떻게 정해지나요?</legend>
+          <legend>인원 방식</legend>
           <label className="choice">
-            <input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} />늘
-            같아요 (요일마다 정해진 인분)
+            <input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} />
+            고정 (요일별 인원)
           </label>
           <label className="choice">
             <input type="radio" checked={mode === 'daily'} onChange={() => setMode('daily')} />
-            매일 달라요 (그날 문자로 받아서 적어요)
+            당일 주문 (매일 인원 입력)
           </label>
         </fieldset>
       )}
@@ -184,7 +184,7 @@ export function CustomerNew({ onDone }: Props) {
             onChange={setDailyDays}
           />
           <label className="inline-field">
-            보통 몇 인분인가요? (참고용, 비워 둬도 돼요)
+            기본 인원 (선택)
             <input
               inputMode="numeric"
               value={usual}
@@ -193,7 +193,7 @@ export function CustomerNew({ onDone }: Props) {
             />
           </label>
           <p className="muted small">
-            이 요일마다 그날 받은 인분을 적어야 해요. 안 적은 날은 0인분으로 계산되고, 다 적어야
+            선택한 요일마다 주문 인원을 입력해야 해요. 미입력일은 0으로 계산되고, 모두 입력해야
             영수증을 발행할 수 있어요.
           </p>
         </>

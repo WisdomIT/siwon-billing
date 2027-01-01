@@ -149,8 +149,8 @@ export function Closing({ month, onGoToCell }: Props) {
         <h2>{monthLabel(month)} 마감</h2>
         <p className="muted">
           발행함 {sum.issuedCount}곳 · 발행 전 {sum.ready.length}곳
-          {sum.blocked.length > 0 ? ` · 인분 안 적은 곳 ${sum.blocked.length}곳` : ''} · 이 달 청구
-          합계 {won(sum.monthTotal)}
+          {sum.blocked.length > 0 ? ` · 인원 미입력 ${sum.blocked.length}곳` : ''} · 이 달 청구 합계{' '}
+          {won(sum.monthTotal)}
         </p>
         <button
           className="primary"
@@ -194,10 +194,10 @@ export function Closing({ month, onGoToCell }: Props) {
                       <button className="link" onClick={() => setSelectedId(r.customer.id)}>
                         {r.customer.name}
                       </button>{' '}
-                      인분을 안 적은 날이 {r.missing.length}일 있어요 ({dayLabel(r.missing[0])}
-                      {r.missing.length > 1 ? '부터' : ''}). 다 적어야 발행할 수 있어요.{' '}
+                      인원 미입력 {r.missing.length}일 ({dayLabel(r.missing[0])}
+                      {r.missing.length > 1 ? '부터' : ''}). 모두 입력해야 발행할 수 있어요.{' '}
                       <button onClick={() => onGoToCell(r.customer.id, r.missing[0]!)}>
-                        <PencilLine size={16} aria-hidden /> 적으러 가기
+                        <PencilLine size={16} aria-hidden /> 인원 입력하기
                       </button>
                     </li>,
                   ]
@@ -259,7 +259,7 @@ export function Closing({ month, onGoToCell }: Props) {
                     <span className="name">{r.customer.name}</span>
                     <span className="amount">{amount === undefined ? '' : won(amount)}</span>
                     <span className={`status st-${r.status}`}>
-                      {!r.invoice && r.missing.length > 0 ? '인분 안 적음' : STATUS_TEXT[r.status]}
+                      {!r.invoice && r.missing.length > 0 ? '인원 미입력' : STATUS_TEXT[r.status]}
                       {r.invoice && r.invoice.version > 1 ? ` (정정 ${r.invoice.version})` : ''}
                     </span>
                   </button>
@@ -355,7 +355,7 @@ function Detail({
         )}
         {!row.invoice && firstMissing !== undefined && (
           <button className="primary" onClick={() => onGoToCell(firstMissing)}>
-            <PencilLine size={20} aria-hidden /> 인분 적으러 가기
+            <PencilLine size={20} aria-hidden /> 인원 입력하기
           </button>
         )}
         {row.invoice && (
@@ -373,14 +373,13 @@ function Detail({
       {row.error && <p className="error">{row.error}</p>}
       {firstMissing !== undefined && (
         <Notice>
-          인분을 안 적은 날이 {row.missing.length}일 있어요 (
+          인원 미입력 {row.missing.length}일 (
           {row.missing
             .slice(0, 5)
             .map((d) => dayLabel(d, false))
             .join(', ')}
-          {row.missing.length > 5 ? ' …' : ''}). 안 적은 날은 0인분으로 계산돼요. 다 적어야{' '}
-          {row.invoice ? '다시 발행' : '발행'}할 수 있어요. 주문이 없던 날은 그 칸을 눌러 0으로 두면
-          돼요.
+          {row.missing.length > 5 ? ' …' : ''}). 미입력일은 0으로 계산돼요. 모두 입력해야{' '}
+          {row.invoice ? '다시 발행' : '발행'}할 수 있어요. 주문이 없던 날은 0을 입력해 주세요.
         </Notice>
       )}
 

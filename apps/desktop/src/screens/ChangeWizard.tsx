@@ -28,8 +28,8 @@ import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
 type What = 'pattern' | 'price' | 'mode';
 
 const MODE_TEXT: Record<QuantityMode, string> = {
-  fixed: '늘 같아요 (요일마다 정해진 인분)',
-  daily: '매일 달라요 (그날 문자로 받아서 적어요)',
+  fixed: '고정 (요일별 인원)',
+  daily: '당일 주문 (매일 인원 입력)',
 };
 
 function qtyOn(state: DbState, customerId: number, date: string): number {
@@ -142,7 +142,7 @@ export function ChangeWizard({
       quantities: { ...(at?.quantities ?? {}) },
       quantityMode: mode,
     });
-    summary = `${customer.name} ${dayLabel(start, false)}부터 인분 ${mode === 'daily' ? '매일 적기' : '늘 같게'}`;
+    summary = `${customer.name} ${dayLabel(start, false)}부터 인원 방식: ${mode === 'daily' ? '당일 주문' : '고정'}`;
   } else {
     const input = choiceToInput(price);
     if (!input || !price) ready = false;
@@ -199,7 +199,7 @@ export function ChangeWizard({
         {customer.type === 'company' && (
           <label className="choice">
             <input type="radio" checked={what === 'mode'} onChange={() => setWhat('mode')} />
-            인분 받는 방식
+            인원 방식
           </label>
         )}
       </fieldset>
@@ -214,8 +214,8 @@ export function ChangeWizard({
             </p>
             {currentMode === 'daily' && (
               <p className="muted small">
-                매일 인분을 적는 곳이에요. 여기 숫자는 보통 인분(참고)이고, 요일은 인분을 적을
-                날이에요.
+                당일 주문 고객이에요. 여기 숫자는 기본 인원(참고)이고, 선택한 요일이 인원
+                입력일이에요.
               </p>
             )}
             <PatternEditor
@@ -290,8 +290,8 @@ export function ChangeWizard({
             </fieldset>
             <p className="muted small">
               {mode === 'daily'
-                ? '바꾼 날부터는 그날 받은 인분을 적어야 해요. 안 적은 날은 0인분으로 계산돼요.'
-                : '바꾼 날부터는 적지 않아도 요일마다 정해진 인분으로 계산돼요.'}
+                ? '바꾼 날부터는 매일 주문 인원을 입력해야 해요. 미입력일은 0으로 계산돼요.'
+                : '바꾼 날부터는 입력하지 않아도 요일별 인원으로 계산돼요.'}
             </p>
           </>
         ) : (
@@ -348,7 +348,7 @@ export function ChangeWizard({
             </p>
             {dailyAfter && (
               <p className="muted small">
-                {dayLabel(start, false)}부터는 인분을 적은 날만 합계에 들어가요.
+                {dayLabel(start, false)}부터는 인원을 입력한 날만 합계에 포함돼요.
               </p>
             )}
           </>

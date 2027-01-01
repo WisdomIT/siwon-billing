@@ -36,8 +36,8 @@ export function OrderDialog({ initialDate, onClose }: Props) {
   const hidden = past.length - Math.min(past.length, MAX);
 
   return (
-    <Modal title="인분 적기" onClose={onClose} wide>
-      <div className="order-dates" role="group" aria-label="적을 날짜">
+    <Modal title="인원 입력" onClose={onClose} wide>
+      <div className="order-dates" role="group" aria-label="입력할 날짜">
         {shown.map(([d, n]) => (
           <button
             key={d}
@@ -50,7 +50,7 @@ export function OrderDialog({ initialDate, onClose }: Props) {
           </button>
         ))}
         <DateField value={date} onChange={setDate} max={today} label="다른 날짜 고르기" />
-        {hidden > 0 && <span className="muted small">빠뜨린 날이 {hidden}일 더 있어요</span>}
+        {hidden > 0 && <span className="muted small">미입력 {hidden}일 더 있음</span>}
       </div>
       <OrderForm
         key={date}
@@ -108,15 +108,15 @@ function OrderForm({
     if (!commands.length) return;
     const one = changed.length === 1 ? changed[0] : undefined;
     const summary = one
-      ? `${one.customer.name} ${dayLabel(date, false)} ${Number(values[one.customer.id])}${one.customer.unit_label}`
-      : `${dayLabel(date, false)} 인분 ${changed.length}곳 적음`;
+      ? `${one.customer.name} ${dayLabel(date, false)} 인원 ${Number(values[one.customer.id])}명`
+      : `${dayLabel(date, false)} 인원 ${changed.length}곳 입력`;
     if (await apply(commands, summary)) onSaved(left > 0 ? [date] : otherMissingDates);
   };
 
   if (slots.length === 0) {
     return (
       <>
-        <p className="muted">{dayLabel(date)}에는 인분을 적을 곳이 없어요.</p>
+        <p className="muted">{dayLabel(date)}에는 인원을 입력할 곳이 없어요.</p>
         <div className="actions">
           <button onClick={onClose}>닫기</button>
         </div>
@@ -127,15 +127,15 @@ function OrderForm({
   return (
     <>
       <p className="muted">
-        {dayLabel(date)} · 받은 인분을 적고 Enter를 누르면 다음 줄로 가요. 주문이 없던 곳은 0을 적어
-        주세요.
+        {dayLabel(date)} · 주문 인원을 입력하고 Enter를 누르면 다음 줄로 이동해요. 주문이 없던 곳은
+        0을 입력해 주세요.
       </p>
       <table className="order-table">
         <thead>
           <tr>
             <th>고객</th>
-            <th className="num">지난번</th>
-            <th className="num">받은 인분</th>
+            <th className="num">이전 인원</th>
+            <th className="num">주문 인원</th>
             <th />
           </tr>
         </thead>
@@ -147,8 +147,7 @@ function OrderForm({
               <tr key={id} className={(values[id] ?? '') === '' ? 'todo-row' : ''}>
                 <th scope="row">{s.customer.name}</th>
                 <td className="num muted">
-                  {s.last === null ? `보통 ${s.usualQuantity}` : s.last}
-                  {s.customer.unit_label}
+                  {s.last === null ? `기본 ${s.usualQuantity}` : s.last}명
                 </td>
                 <td className="num">
                   <input
@@ -159,8 +158,8 @@ function OrderForm({
                     {...(i === 0 && { 'data-autofocus': true })}
                     inputMode="numeric"
                     value={values[id] ?? ''}
-                    placeholder="안 적음"
-                    aria-label={`${s.customer.name} 받은 ${s.customer.unit_label}`}
+                    placeholder="미입력"
+                    aria-label={`${s.customer.name} 주문 인원`}
                     onChange={(e) =>
                       setValues((v) => ({
                         ...v,
@@ -181,9 +180,9 @@ function OrderForm({
                 <td>
                   <button
                     onClick={() => setValues((v) => ({ ...v, [id]: String(ref) }))}
-                    title={`${ref}${s.customer.unit_label}으로 채우기`}
+                    title={`${ref}명 입력`}
                   >
-                    {s.last === null ? '보통대로' : '지난번과 같게'}
+                    {s.last === null ? '기본 인원 적용' : '이전 인원 적용'}
                   </button>
                 </td>
               </tr>
@@ -198,10 +197,10 @@ function OrderForm({
           disabled={changed.length === 0}
           onClick={() => void save()}
         >
-          {changed.length > 0 ? `${changed.length}곳 적기` : '적기'}
+          {changed.length > 0 ? `${changed.length}곳 적용` : '적용'}
         </button>
         <button onClick={onClose}>닫기</button>
-        {left > 0 && <span className="muted small">아직 안 적은 곳 {left}곳</span>}
+        {left > 0 && <span className="muted small">미입력 {left}곳</span>}
       </div>
     </>
   );

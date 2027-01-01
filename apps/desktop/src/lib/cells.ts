@@ -116,12 +116,10 @@ export function monthView(
     const dailySlot = usual !== undefined;
     const unconfirmed = pending.has(date);
     const reasons: string[] = [
-      dailySlot
-        ? `그날그날 인분을 적는 날 (보통 ${usual}${customer.unit_label})`
-        : `규칙: ${unitText(customer, p)}`,
+      dailySlot ? `당일 주문 (기본 ${usual}명)` : `규칙: ${unitText(customer, p)}`,
     ];
     if (unconfirmed) {
-      reasons.push('⚠ 아직 인분을 안 적었어요. 눌러서 적어 주세요. 주문이 없었으면 0.');
+      reasons.push('⚠ 인원 미입력. 눌러서 입력해 주세요. 주문이 없었으면 0.');
     }
 
     // 이 집만 다르게(가게 일정 예외)가 있으면 그것이 우선
@@ -145,8 +143,8 @@ export function monthView(
         reasons.push(
           dailySlot
             ? o.quantity === 0
-              ? '주문 없음으로 적음'
-              : `적은 인분: ${unitText(customer, o.quantity)}`
+              ? '주문 없음'
+              : `입력한 인원: ${o.quantity}명`
             : o.quantity === 0
               ? '이날만 빼기'
               : `이날만 ${unitText(customer, o.quantity)}`,
