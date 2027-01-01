@@ -5,6 +5,7 @@
 import {
   compositionName,
   customerRules,
+  getSetting,
   type PlanComposition,
   type PlanKind,
   type PricePlanRow,
@@ -15,6 +16,12 @@ import { useState } from 'react';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { dayLabel, won } from '../lib/format';
+import {
+  similarPlans,
+  suggestPlanPrice,
+  type PlanSuggestion,
+  type PricedPlan,
+} from '../lib/planSuggest';
 import { activePlans, isComposed, planPriceOn, priceOn } from '../lib/prices';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
@@ -49,6 +56,33 @@ export function PlanSettings() {
 
   const composition = formComposition(form);
   const newName = typedName ?? compositionName(composition);
+  // 가격 제안: 같은 국·주 횟수에서 반찬 수만 다른 기준 가격 ± 반찬 1개 값 (오늘 가격 기준)
+  const priced: PricedPlan[] = plans.filter(isComposed).flatMap((p) => {
+    const unitPrice = planPriceOn(state, p.id, today);
+    return unitPrice === null
+      ? []
+      : [
+          {
+            name: p.name,
+            kind: p.kind,
+            soupCount: p.soup_count,
+            sideCount: p.side_count,
+            perWeek: p.per_week,
+            unitPrice,
+          },
+        ];
+  });
+  const fallbackSidePrice = Number(getSetting(state, 'side_price'));
+  const suggestion = suggestPlanPrice(priced, composition, fallbackSidePrice);
+  const similar = suggestion ? [] : similarPlans(priced, composition);
+  const exists = plans.some(
+    (p) =>
+      isComposed(p) &&
+      p.kind === composition.kind &&
+      p.soup_count === composition.soupCount &&
+      p.side_count === composition.sideCount &&
+      p.per_week === composition.perWeek,
+  );
   const create = async () => {
     const ok = await apply(
       [
@@ -241,6 +275,7 @@ export function PlanSettings() {
             min={0}
             inputMode="numeric"
             value={newPrice}
+            placeholder={suggestion ? String(suggestion.price) : ''}
             onChange={(e) => setNewPrice(e.target.value)}
           />
         </label>
@@ -248,6 +283,26 @@ export function PlanSettings() {
           <Plus size={18} aria-hidden /> 추가
         </button>
       </div>
+      {suggestion && newPrice.trim() === '' && (
+        <p className="suggest-line">
+          제안 가격 <strong>{won(suggestion.price)}</strong> — {suggestionReason(suggestion)}{' '}
+          <button className="small-btn" onClick={() => setNewPrice(String(suggestion.price))}>
+            이 가격 적용
+          </button>
+        </p>
+      )}
+      {!suggestion && !exists && similar.length > 0 && (
+        <p className="muted small">
+          이 구성은 제안할 가격이 없어요. 참고:{' '}
+          {similar.map((p) => `${p.name} ${won(p.unitPrice)}`).join(', ')}
+        </p>
+      )}
+      {exists && (
+        <p className="muted small">
+          같은 구성의 기준 가격이 이미 있어요. 가격표에서 그 가격을 눌러 바꿀 수 있어요.
+        </p>
+      )}
+      <SidePriceSetting />
       {archived.length > 0 && (
         <>
           <button className="link small" onClick={() => setShowArchived((v) => !v)}>
@@ -445,6 +500,48 @@ function PlanNameDialog({ plan, onClose }: { plan: PricePlanRow; onClose: () => 
         구성은 분류예요. 바꿔도 가격과 이미 선택한 고객의 청구 금액은 달라지지 않아요.
       </p>
     </Modal>
+  );
+}
+
+/** "국1 반찬5 · 주3회(22,000원)에 반찬 1개(4,000원)를 더한 가격" */
+function suggestionReason(s: PlanSuggestion): string {
+  const n = Math.abs(s.sideDiff);
+  const each = n === 1 ? won(s.sidePrice) : `${won(s.sidePrice)}씩`;
+  return `${s.base.name}(${won(s.base.unitPrice)})${s.sideDiff > 0 ? '에' : '에서'} 반찬 ${n}개(${each})를 ${s.sideDiff > 0 ? '더한' : '뺀'} 가격`;
+}
+
+/** 반찬 1개 추가 가격: 가격표에서 읽을 수 없을 때만 쓰인다 */
+function SidePriceSetting() {
+  const state = useData();
+  const { apply } = useApply();
+  const saved = getSetting(state, 'side_price');
+  const [value, setValue] = useState(saved);
+  return (
+    <div className="inline side-price">
+      <label>
+        반찬 1개 추가 가격(원)
+        <input
+          className="count wide"
+          inputMode="numeric"
+          value={value}
+          onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
+        />
+      </label>
+      <button
+        disabled={value.trim() === '' || value === saved}
+        onClick={() =>
+          void apply(
+            [{ type: 'settings.update', key: 'side_price', value }],
+            `반찬 1개 추가 가격 ${won(Number(value))}`,
+          )
+        }
+      >
+        저장
+      </button>
+      <span className="muted small">
+        가격 제안에 쓰는 값이에요. 가격표에 반찬 수만 다른 가격이 있으면 그 차이를 먼저 써요.
+      </span>
+    </div>
   );
 }
 

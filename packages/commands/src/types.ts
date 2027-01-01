@@ -165,7 +165,9 @@ export type SettingKey =
   | 'rounding_unit'
   | 'auto_lock'
   | 'backup_dir'
-  | 'dismissed_holidays';
+  | 'dismissed_holidays'
+  /** 반찬 1개 추가 가격: 가격표에서 읽을 수 없을 때만 쓰는 값 (#23) */
+  | 'side_price';
 
 /** 한 번의 '적용'. 실행 취소 단위 */
 export interface Batch {
