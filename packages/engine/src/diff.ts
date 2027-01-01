@@ -6,6 +6,11 @@ export interface DiffOptions {
   lockedThrough: YMD | null;
   /** 청구서가 발행된 달. 그 달 전체가 잠긴 것으로 본다. */
   issuedMonths?: readonly YM[];
+  /**
+   * 안 적은 날에 수량을 처음 적은 날짜. 지난 날짜여도 잠금일 때문에 막지 않는다
+   * (발행된 달이면 그대로 잠긴다). BILLING_LOGIC §9
+   */
+  firstEntryDates?: readonly YMD[];
 }
 
 const valueOf = (d: DeliveryDay | undefined): DayValue | null =>
@@ -37,8 +42,9 @@ export function diffCalendars(
 
   const issued = new Set(options.issuedMonths ?? []);
   const { lockedThrough } = options;
+  const firstEntry = new Set(options.firstEntryDates ?? []);
   const isLocked = (d: YMD) =>
-    (lockedThrough !== null && d <= lockedThrough) || issued.has(monthOf(d));
+    (lockedThrough !== null && d <= lockedThrough && !firstEntry.has(d)) || issued.has(monthOf(d));
 
   const lockedChanges = changes.filter((c) => isLocked(c.date)).map((c) => c.date);
   const issuedMonthsAffected = [

@@ -2,7 +2,7 @@
  * DB 행 타입 — docs/DATA_MODEL.md 와 1:1 (컬럼 이름도 그대로 snake_case).
  * Rust 쪽(`src-tauri/migrations/*.sql`, `db.rs`의 TABLES)과 함께 바꿔야 한다.
  */
-import type { YM, YMD } from '@siwon/engine';
+import type { QuantityMode, YM, YMD } from '@siwon/engine';
 
 export interface MetaRow {
   key: string;
@@ -52,6 +52,8 @@ export interface PatternVersionRow {
   fri: number;
   sat: number;
   sun: number;
+  /** fixed = 요일별 수량 그대로, daily = 그날그날 주문을 받아 적는다 */
+  quantity_mode: QuantityMode;
   created_seq: number;
   created_at: string;
 }

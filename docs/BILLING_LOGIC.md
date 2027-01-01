@@ -39,6 +39,7 @@ type Weekday = 'mon'|'tue'|'wed'|'thu'|'fri'|'sat'|'sun';
 interface PatternVersion {
   effectiveFrom: string;               // 'YYYY-MM-DD', 포함
   quantities: Partial<Record<Weekday, number>>; // 없는 요일 = 배달 없음
+  quantityMode?: 'fixed' | 'daily';    // 없으면 fixed. 아래 "매일 주문받는 곳"
 }
 ```
 
@@ -66,6 +67,17 @@ function resolveVersion<T extends {effectiveFrom: string}>(versions: T[], d: str
 ```
 
 "수요일 당일 변경" 문제는 **v2의 시작일을 9일로 하느냐 10일로 하느냐**의 선택일 뿐이다(§12, TEST_CASES TC08/TC09).
+
+### 매일 주문받는 곳 (`quantityMode: 'daily'`)
+
+회사 고객 중에는 인분이 늘 같은 곳(`fixed`)과, 당일 문자로 인분을 받는 곳(`daily`)이 있다. 방식은 패턴 버전에 붙으므로 "15일부터 매일 주문받는 곳으로"도 시작일로 표현된다(TC51).
+
+- `daily`인 날의 요일별 수량은 **보통 인분(참고)** 이고 청구에 쓰지 않는다. 어느 요일이 "적을 날"인지만 정한다.
+- 그날 `DayOverride.quantity`가 있으면 그 값으로 확정한다. `0`은 "그날 주문 없음"으로, 취소 기록(`cancelled`)을 남기지 않는다(TC48).
+- 없으면 **0으로 계산**하고(배달일 아님) `CalendarResult.unconfirmed`에 `{ date, usualQuantity, movedFrom }`으로 알려 준다(TC47).
+- 가게 일정이 먼저다. 쉬는 날은 적을 날이 아니고(TC49), 옮긴 날은 **옮겨 간 날짜**가 적을 날이 된다(TC50). 합쳐지는 쪽 중 하나라도 안 적었으면 그날은 적어야 한다.
+- 엔진은 오늘을 모른다. `unconfirmed`에는 앞날도 들어 있고, "오늘까지 안 적은 날"은 호출하는 쪽이 거른다.
+- 안 적은 날이 오늘까지 하나라도 있으면 **발행할 수 없다**(§11, TC54).
 
 ## §4. 단가 해석
 
@@ -158,7 +170,8 @@ function buildCalendar(input: {
   for (const d of range) {
     const pv = resolveVersion(customer.patternVersions, d);
     const q = pv?.quantities[weekdayOf(d)] ?? 0;
-    if (q > 0) plan.set(d, { date: d, quantity: q, source: 'pattern', notes: [], flags: [] });
+    if (q > 0) plan.set(d, { date: d, quantity: q, source: 'pattern', notes: [], flags: [],
+                             pending: pv.quantityMode === 'daily' });   // 매일 주문받는 날 = 아직 안 적음
   }
 
   // 2) 가게 일정 (날짜 오름차순으로 처리)
@@ -180,9 +193,9 @@ function buildCalendar(input: {
     const cur = plan.get(o.date);
     const closed = storeDays.some(s => s.date === o.date && s.kind === 'closed');
     if (o.quantity !== undefined) {
-      if (o.quantity === 0) { plan.delete(o.date); continue; }
+      if (o.quantity === 0) { plan.delete(o.date); continue; }   // pending이던 날은 취소 기록 없음
       const base = cur ?? { date: o.date, quantity: 0, source: 'override_added', notes: [], flags: [] };
-      base.quantity = o.quantity;
+      base.quantity = o.quantity; base.pending = false;
       if (closed) base.flags.push('CLOSED_BUT_OVERRIDDEN');
       plan.set(o.date, base);
     }
@@ -191,9 +204,9 @@ function buildCalendar(input: {
     if (target && o.publicNote) target.notes.push(o.publicNote);
   }
 
-  // 4) 단가 부여 + 대상 월 필터
+  // 4) 단가 부여 + 대상 월 필터. pending으로 남은 날은 days가 아니라 unconfirmed로 나간다(0으로 계산)
   return [...plan.values()]
-    .filter(x => monthOf(x.date) === month)
+    .filter(x => monthOf(x.date) === month && !x.pending)
     .map(x => ({ ...x, unitPrice: x.unitPriceOverride ?? unitPriceAt(customer, store, x.date) }))
     .sort(byDate);
 }
@@ -242,6 +255,7 @@ interface Adjustment {
   - 달라지면 `RETROACTIVE_CHANGE` → UI가 "지난 날짜 N일의 배달 내역이 바뀝니다" 확인 → `retroactive: true`로 재실행, 로그에 표시
   - 발행된 달에 영향을 주면 추가로 "재발행 또는 다음 달 정정" 선택을 요구한다(§11)
 - 이 방식은 규칙의 종류를 가리지 않는다. 결과 diff만 본다.
+- **예외 — 안 적은 날을 처음 적기**: 매일 주문받는 곳의 안 적은 날에 사람이 수량을 처음 적는 것은 지난 날짜여도 `RETROACTIVE_CHANGE`로 보지 않는다(어제 것을 오늘 적는 일이 흔하다). 이미 적은 지난 날을 고치는 것, 규칙을 바꿔 지난 날이 채워지거나 비는 것, 발행된 달은 그대로 잠긴다(TC52, TC53, TC56). `diffCalendars`의 `firstEntryDates`.
 
 ## §10. 입금과 잔액
 
@@ -260,6 +274,7 @@ draft ──마감/발행──▶ issued ──재발행──▶ void (+ 새 i
 ```
 
 - draft: 언제든 다시 계산된다(저장된 것은 조정 항목뿐).
+- 발행 조건: 매일 주문받는 곳은 **오늘까지 수량을 다 적어야** 발행된다. 안 적은 날이 있으면 `invoice.issue`·`invoice.reissue`가 `UNCONFIRMED_DAYS`로 거절된다(안 적은 날은 0으로 계산되어 덜 청구되기 때문). 주문이 없던 날은 0을 적는다(TC54).
 - issued: `snapshot_json`에 DeliveryDay, ChargeLine, 조정, 합계, 이전 잔액, 렌더 설정을 그대로 저장. 이후 엔진이 바뀌어도 이 값으로 다시 출력한다.
 - 발행 뒤 정정 방법 두 가지:
   1. **재발행**: 고객에게 아직 안 보냈거나 다시 보내도 되는 경우. v1은 void, v2 발행.
@@ -282,7 +297,8 @@ now ≥ sameDayCutoff               → 기본 시작일 = 내일
 
 ```ts
 buildCalendar({ month, customer, store, storeDays, overrides }): CalendarResult
-  // CalendarResult = { month, days: DeliveryDay[], cancelled: CancelledDay[], warnings }
+  // CalendarResult = { month, days: DeliveryDay[], cancelled: CancelledDay[], warnings, unconfirmed }
+  // unconfirmed: 매일 주문받는 곳의 안 적은 날 { date, usualQuantity, movedFrom }[] (앞날 포함)
   // DeliveryDay: date, quantity, unitPrice, source, movedFrom[], flags[], notes[](공개),
   //              internalNotes[](화면 전용), quantityOverridden, priceOverridden
   // CancelledDay: date, reason('store_closed'|'customer_skip'), quantity, publicNote?
@@ -291,7 +307,7 @@ buildInvoiceDraft({ lines, adjustments, roundingUnit }): InvoiceDraft
   // { lines, subtotal, adjustments(공개 문구만), preRoundingTotal, rounding, total, warnings }
 computeBalance({ invoices, payments, asOf }): BalanceResult  // FIFO 배분, 청구서별 상태
 computePreviousBalance({ invoices, payments, month, asOf }): number
-diffCalendars(before, after, { lockedThrough, issuedMonths? }): CalendarDiff
+diffCalendars(before, after, { lockedThrough, issuedMonths?, firstEntryDates? }): CalendarDiff
   // { changes, lockedChanges, issuedMonthsAffected, codes: RETROACTIVE_CHANGE | ISSUED_MONTH_AFFECTED }
 resolveVersion(versions, d) / unitPriceAt(customer, store, d)   // store.plans: 기준 가격
 ```

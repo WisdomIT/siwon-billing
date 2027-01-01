@@ -11,9 +11,19 @@ export interface Versioned {
   createdSeq: number;
 }
 
+/**
+ * 수량을 정하는 방식 (BILLING_LOGIC §3)
+ * - fixed: 요일별 수량 그대로 배달
+ * - daily: 그날그날 주문을 받아 적는다. 요일별 수량은 '보통 인분'(참고)일 뿐이고,
+ *   적지 않은 날은 0으로 계산하며 '안 적음'으로 알려 준다
+ */
+export type QuantityMode = 'fixed' | 'daily';
+
 /** 요일별 기본 수량. 없는 요일 = 배달 없음. `{}` = 배달 중단 */
 export interface PatternVersion extends Versioned {
   quantities: Partial<Record<Weekday, number>>;
+  /** 없으면 fixed */
+  quantityMode?: QuantityMode;
 }
 
 export interface StorePriceVersion extends Versioned {
@@ -105,11 +115,22 @@ export interface CalendarWarning {
   date: YMD;
 }
 
+/** 매일 주문받는 고객의, 아직 수량을 적지 않은 날. 청구에는 0으로 들어간다 */
+export interface UnconfirmedDay {
+  date: YMD;
+  /** 보통 인분(참고). 청구에 쓰지 않는다 */
+  usualQuantity: number;
+  /** 가게 일정으로 이 날짜로 옮겨 온 원래 날짜들 */
+  movedFrom: YMD[];
+}
+
 export interface CalendarResult {
   month: YM;
   days: DeliveryDay[];
   cancelled: CancelledDay[];
   warnings: CalendarWarning[];
+  /** 수량을 적어야 하는데 아직 안 적은 날 (날짜 오름차순). 엔진은 오늘을 모르므로 앞날도 들어 있다 */
+  unconfirmed: UnconfirmedDay[];
 }
 
 export interface ChargeLine {

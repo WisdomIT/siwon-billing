@@ -77,6 +77,21 @@ function tryCompute(state: DbState, customerId: number, month: YM): MonthResult 
   }
 }
 
+/**
+ * 안 적은 날에 수량을 처음 적은 날짜 (BILLING_LOGIC §9 예외).
+ * 사람이 그날 수량을 직접 적은 경우만이다. 규칙을 바꿔 지난 날이 채워지는 것은 해당하지 않는다.
+ */
+function firstEntries(before: MonthResult | null, after: MonthResult | null): YMD[] {
+  if (!before || !after) return [];
+  const still = new Set(after.calendar.unconfirmed.map((u) => u.date));
+  const entered = new Set(
+    after.calendar.days.filter((d) => d.quantityOverridden).map((d) => d.date),
+  );
+  return before.calendar.unconfirmed
+    .map((u) => u.date)
+    .filter((d) => !still.has(d) && entered.has(d));
+}
+
 export function computeImpact(
   before: DbState,
   after: DbState,
@@ -137,6 +152,7 @@ export function computeImpact(
       const diff = diffCalendars(b?.calendar.days ?? [], a?.calendar.days ?? [], {
         lockedThrough,
         issuedMonths,
+        firstEntryDates: firstEntries(b, a),
       });
       const totalBefore = b ? b.draft.total : null;
       const totalAfter = a ? a.draft.total : null;

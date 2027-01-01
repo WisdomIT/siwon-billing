@@ -1,5 +1,5 @@
 /**
- * docs/TEST_CASES.md 시나리오 TC01~TC42.
+ * docs/TEST_CASES.md 시나리오 TC01~TC42, TC47~TC52.
  * 기대값을 바꿔야 한다고 판단되면 코드를 맞추지 말고 먼저 보고한다 (AGENTS.md §4).
  */
 import { describe, expect, it } from 'vitest';
@@ -9,6 +9,7 @@ import { diffCalendars } from './diff';
 import { buildInvoiceDraft } from './invoice';
 import {
   ACOMPANY,
+  BCOMPANY,
   calendar,
   day,
   dayNums,
@@ -21,6 +22,7 @@ import {
   storePrice,
   subtotal,
   totalQty,
+  unconfirmedNums,
   withRules,
 } from './test-fixtures';
 import type { ChargeLine, IssuedInvoiceRecord, StoreRules } from './types';
@@ -592,5 +594,94 @@ describe('가게 일정 집마다 다르게 (TC40~TC42)', () => {
       storeDayExceptions: [{ date: '2026-12-25', action: 'skip' }],
     });
     expect(subtotal(kim)).toBe(52000);
+  });
+});
+
+describe('매일 주문받는 곳 (TC47~TC52)', () => {
+  // 2026-12 평일 23일
+  const WEEKDAYS_DEC = [
+    1, 2, 3, 4, 7, 8, 9, 10, 11, 14, 15, 16, 17, 18, 21, 22, 23, 24, 25, 28, 29, 30, 31,
+  ];
+  const without = (...skip: number[]) => WEEKDAYS_DEC.filter((d) => !skip.includes(d));
+
+  it('TC47 B회사, 아무것도 안 적음: 배달 0, 0원, 평일 23일이 모두 안 적음(보통 30)', () => {
+    const r = calendar(BCOMPANY);
+    expect(r.days).toEqual([]);
+    expect(subtotal(r)).toBe(0);
+    expect(unconfirmedNums(r)).toEqual(WEEKDAYS_DEC);
+    expect(r.unconfirmed.every((u) => u.usualQuantity === 30)).toBe(true);
+  });
+
+  it('TC48 1일 32, 2일 28, 3일 0 적음: 6,500×60 = 390,000. 3일은 적은 날(취소 기록 없음)', () => {
+    const r = calendar(BCOMPANY, {
+      overrides: [
+        { date: '2026-12-01', quantity: 32 },
+        { date: '2026-12-02', quantity: 28 },
+        { date: '2026-12-03', quantity: 0 },
+      ],
+    });
+    expect(dayNums(r)).toEqual([1, 2]);
+    expect(lineTuples(r)).toEqual([[6500, 60, 390000]]);
+    expect(unconfirmedNums(r)).toEqual(without(1, 2, 3));
+    expect(r.cancelled).toEqual([]);
+    expect(day(r, 1)?.source).toBe('pattern');
+  });
+
+  it('TC49 가게가 쉬는 날(12-25)은 적을 날이 아니다', () => {
+    const r = calendar(BCOMPANY, { storeDays: [{ date: '2026-12-25', kind: 'closed' }] });
+    expect(unconfirmedNums(r)).toEqual(without(25));
+    expect(r.cancelled).toEqual([{ date: '2026-12-25', reason: 'store_closed', quantity: 30 }]);
+  });
+
+  it('TC50 12-25 → 12-26(토) 옮김: 26일이 적을 날. 26일에 15 적으면 15인분(moved)', () => {
+    const storeDays = [{ date: '2026-12-25', kind: 'move' as const, moveTo: '2026-12-26' }];
+    const before = calendar(BCOMPANY, { storeDays });
+    expect(unconfirmedNums(before)).toEqual([...without(25), 26].sort((a, b) => a - b));
+    expect(before.unconfirmed.find((u) => u.date === '2026-12-26')?.movedFrom).toEqual([
+      '2026-12-25',
+    ]);
+
+    const after = calendar(BCOMPANY, {
+      storeDays,
+      overrides: [{ date: '2026-12-26', quantity: 15 }],
+    });
+    expect(day(after, 26)).toMatchObject({ quantity: 15, source: 'moved', unitPrice: 6500 });
+    expect(unconfirmedNums(after)).toEqual(without(25));
+  });
+
+  it('TC51 A회사가 12-15부터 매일 주문받는 곳으로: 14일까지 160인분 960,000, 15일부터는 안 적음', () => {
+    const r = calendar(
+      withRules(ACOMPANY, {
+        patterns: [pattern('2026-12-15', { mon: 30, wed: 30, fri: 20 }, undefined, 'daily')],
+      }),
+    );
+    expect(dayNums(r)).toEqual([2, 4, 7, 9, 11, 14]);
+    expect(lineTuples(r)).toEqual([[6000, 160, 960000]]);
+    expect(unconfirmedNums(r)).toEqual([16, 18, 21, 23, 25, 28, 30]);
+  });
+
+  it('TC52 잠금: 안 적은 지난 날을 처음 적는 것은 허용, 이미 적은 지난 날을 고치면 RETROACTIVE_CHANGE', () => {
+    const empty = calendar(BCOMPANY);
+    const entered = calendar(BCOMPANY, { overrides: [{ date: '2026-12-07', quantity: 30 }] });
+    const edited = calendar(BCOMPANY, { overrides: [{ date: '2026-12-07', quantity: 25 }] });
+    const lock = { lockedThrough: '2026-12-08' };
+
+    const first = diffCalendars(empty.days, entered.days, {
+      ...lock,
+      firstEntryDates: ['2026-12-07'],
+    });
+    expect(first.changes.map((c) => c.date)).toEqual(['2026-12-07']);
+    expect(first.codes).toEqual([]);
+
+    const fix = diffCalendars(entered.days, edited.days, lock);
+    expect(fix.codes).toEqual(['RETROACTIVE_CHANGE']);
+
+    // 발행한 달이면 처음 적는 것이어도 잠긴다
+    const issued = diffCalendars(empty.days, entered.days, {
+      ...lock,
+      issuedMonths: ['2026-12'],
+      firstEntryDates: ['2026-12-07'],
+    });
+    expect(issued.codes).toEqual(['RETROACTIVE_CHANGE', 'ISSUED_MONTH_AFFECTED']);
   });
 });

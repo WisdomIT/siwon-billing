@@ -2,11 +2,12 @@
 import m0001 from '../../../apps/desktop/src-tauri/migrations/0001_init.sql?raw';
 import m0002 from '../../../apps/desktop/src-tauri/migrations/0002_price_plans.sql?raw';
 import m0003 from '../../../apps/desktop/src-tauri/migrations/0003_store_day_exceptions.sql?raw';
+import m0004 from '../../../apps/desktop/src-tauri/migrations/0004_quantity_mode.sql?raw';
 import { describe, expect, it } from 'vitest';
 import { PRIMARY_KEYS, TABLE_NAMES, type DbState } from './schema';
 import { baseSession, KIM } from './test-session';
 
-const MIGRATIONS = [m0001, m0002, m0003];
+const MIGRATIONS = [m0001, m0002, m0003, m0004];
 
 function columnsOf(body: string): string[] {
   const columns: string[] = [];
@@ -22,11 +23,11 @@ function columnsOf(body: string): string[] {
   return columns;
 }
 
-/** CREATE / DROP / ALTER ... RENAME 을 순서대로 적용한 최종 테이블 */
+/** CREATE / DROP / ALTER ... RENAME / ALTER ... ADD COLUMN 을 순서대로 적용한 최종 테이블 */
 function sqlTables(migrations: string[]): Map<string, string[]> {
   const out = new Map<string, string[]>();
   const re =
-    /CREATE TABLE (\w+) \(([\s\S]*?)\n\);|DROP TABLE (\w+);|ALTER TABLE (\w+) RENAME TO (\w+);/g;
+    /CREATE TABLE (\w+) \(([\s\S]*?)\n\);|DROP TABLE (\w+);|ALTER TABLE (\w+) RENAME TO (\w+);|ALTER TABLE (\w+)\s+ADD COLUMN (\w+)/g;
   for (const sql of migrations) {
     for (const m of sql.matchAll(re)) {
       if (m[1]) out.set(m[1], columnsOf(m[2] ?? ''));
@@ -34,7 +35,7 @@ function sqlTables(migrations: string[]): Map<string, string[]> {
       else if (m[4] && m[5]) {
         out.set(m[5], out.get(m[4]) ?? []);
         out.delete(m[4]);
-      }
+      } else if (m[6] && m[7]) out.get(m[6])?.push(m[7]);
     }
   }
   return out;
