@@ -167,7 +167,7 @@ function Shell() {
           {view.kind === 'customer' && (
             <CustomerDetail
               customerId={view.id}
-              backLabel={view.back === 'month' ? '월 표로' : '고객 목록으로'}
+              backLabel={view.back === 'month' ? '월 표' : '고객'}
               onBack={() => go(view.back)}
             />
           )}

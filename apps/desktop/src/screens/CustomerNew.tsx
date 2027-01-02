@@ -9,6 +9,12 @@ import {
 } from '@siwon/commands';
 import { dates, type QuantityMode } from '@siwon/engine';
 import { useState } from 'react';
+import { Button } from '../components/ui/button';
+import { Card, CardHeader } from '../components/ui/card';
+import { ChoiceList } from '../components/ui/choice-list';
+import { Field } from '../components/ui/field';
+import { Input } from '../components/ui/input';
+import { PageHead } from '../components/ui/page-head';
 import { useData } from '../data/useData';
 import { WEEKDAYS, dayLabel, monthLabel, won } from '../lib/format';
 import { planForCount } from '../lib/prices';
@@ -83,17 +89,19 @@ export function CustomerNew({ onDone }: Props) {
   const result = ready ? preview([cmd], summary) : null;
   const created =
     result && 'prepared' in result ? result.prepared.nextState.customers.at(-1) : undefined;
-  let previewText: string | null = null;
+  // 미리보기: 시작하는 달의 배달 수와 금액 (엔진 결과)
+  const month = dates.monthOf(start);
+  let first: { count: number; total: number; entryDays: number } | null = null;
   if (result && 'prepared' in result && created) {
-    const month = dates.monthOf(start);
     try {
       const r = computeMonth(result.prepared.nextState, created.id, month);
-      const count = r.calendar.days.reduce((s, d) => s + d.quantity, 0);
-      previewText = daily
-        ? `${dayLabel(start, false)}부터 입력한 인원으로 계산돼요. (${monthLabel(month)} 입력일 ${r.calendar.unconfirmed.length}일)`
-        : `${monthLabel(month)}: ${count}${unitLabel} ${won(r.draft.total)} (${dayLabel(start, false)}부터)`;
+      first = {
+        count: r.calendar.days.reduce((s, d) => s + d.quantity, 0),
+        total: r.draft.total,
+        entryDays: r.calendar.unconfirmed.length,
+      };
     } catch {
-      previewText = null;
+      first = null;
     }
   }
 
@@ -105,141 +113,174 @@ export function CustomerNew({ onDone }: Props) {
   const n = weeklyCount(quantities);
 
   return (
-    <section className="page">
-      <h2>새 고객 등록</h2>
-      <div className="form-grid">
-        <fieldset className="choices span2">
-          <legend>어떤 고객인가요?</legend>
-          <label className="choice">
-            <input
-              type="radio"
-              checked={type === 'household'}
-              onChange={() => setType('household')}
+    <div className="flex flex-col gap-5">
+      <PageHead crumbs={[{ label: '고객', onClick: () => onDone(null) }]} title="새 고객 등록" />
+      <div className="flex flex-wrap items-start gap-5">
+        <Card className="flex min-w-0 flex-[2_1_560px] flex-col gap-5 p-5">
+          <Field label="고객 종류" group>
+            <ChoiceList
+              label="고객 종류"
+              name="new-type"
+              row
+              value={type}
+              onChange={setType}
+              options={[
+                { value: 'household', label: '가정', sub: '1회씩 배달' },
+                { value: 'company', label: '회사', sub: '인원 수로 배달' },
+              ]}
             />
-            가정 (1회씩 배달)
-          </label>
-          <label className="choice">
-            <input type="radio" checked={type === 'company'} onChange={() => setType('company')} />
-            회사 (인분 수로 배달)
-          </label>
-        </fieldset>
-        <label>
-          이름 (영수증에 나와요)
-          <input
-            value={name}
-            maxLength={100}
-            placeholder={type === 'company' ? '예: (주)시원상사' : '예: 김OO 님 댁'}
-            onChange={(e) => setName(e.target.value)}
-          />
-        </label>
-        <label>
-          전화번호
-          <input
-            value={phone}
-            inputMode="tel"
-            placeholder="숫자만 눌러도 돼요"
-            onChange={(e) => setPhone(formatPhone(e.target.value))}
-          />
-        </label>
-        <label className="span2">
-          주소
-          <input value={address} onChange={(e) => setAddress(e.target.value)} />
-        </label>
-        {type === 'company' && (
-          <>
-            <label>
-              사업자번호
-              <input
-                value={bizNo}
-                inputMode="numeric"
-                onChange={(e) => setBizNo(formatBizNo(e.target.value))}
+          </Field>
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field label="이름" hint="영수증에 표시돼요.">
+              <Input
+                value={name}
+                maxLength={100}
+                placeholder={type === 'company' ? '예: (주)시원상사' : '예: 김OO 님 댁'}
+                onChange={(e) => setName(e.target.value)}
               />
-            </label>
-            <label>
-              담당자
-              <input value={contact} onChange={(e) => setContact(e.target.value)} />
-            </label>
-          </>
-        )}
-      </div>
+            </Field>
+            <Field label="전화번호">
+              <Input
+                value={phone}
+                inputMode="tel"
+                placeholder="숫자만 입력"
+                onChange={(e) => setPhone(formatPhone(e.target.value))}
+              />
+            </Field>
+          </div>
+          <Field label="주소">
+            <Input value={address} onChange={(e) => setAddress(e.target.value)} />
+          </Field>
+          {type === 'company' && (
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <Field label="사업자번호">
+                <Input
+                  value={bizNo}
+                  inputMode="numeric"
+                  onChange={(e) => setBizNo(formatBizNo(e.target.value))}
+                />
+              </Field>
+              <Field label="담당자">
+                <Input value={contact} onChange={(e) => setContact(e.target.value)} />
+              </Field>
+            </div>
+          )}
 
-      <h3>
-        배달 요일{type === 'company' ? '과 인분' : ''}
-        {n > 0 && <span className="muted small"> · 주 {n}회</span>}
-      </h3>
-      {type === 'company' && (
-        <fieldset className="choices">
-          <legend>인원 방식</legend>
-          <label className="choice">
-            <input type="radio" checked={mode === 'fixed'} onChange={() => setMode('fixed')} />
-            고정 (요일별 인원)
-          </label>
-          <label className="choice">
-            <input type="radio" checked={mode === 'daily'} onChange={() => setMode('daily')} />
-            당일 주문 (매일 인원 입력)
-          </label>
-        </fieldset>
-      )}
-      {daily ? (
-        <>
-          <PatternEditor
-            type="household"
-            unitLabel={unitLabel}
-            value={dailyDays}
-            onChange={setDailyDays}
-          />
-          <label className="inline-field">
-            기본 인원 (선택)
-            <input
-              inputMode="numeric"
-              value={usual}
-              placeholder="예: 30"
-              onChange={(e) => setUsual(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+          {type === 'company' && (
+            <Field label="인원 방식" group>
+              <ChoiceList
+                label="인원 방식"
+                name="new-mode"
+                row
+                value={mode}
+                onChange={setMode}
+                options={[
+                  { value: 'fixed', label: '고정', sub: '요일별 인원' },
+                  { value: 'daily', label: '당일 주문', sub: '매일 인원 입력' },
+                ]}
+              />
+            </Field>
+          )}
+          <Field
+            label={
+              <>
+                {type === 'company' && !daily ? '배달 요일과 인원' : '배달 요일'}
+                {n > 0 && <span className="font-normal text-zinc-600"> · 주 {n}회</span>}
+              </>
+            }
+            group
+            {...(daily && {
+              hint: '선택한 요일마다 주문 인원을 입력해야 해요. 미입력일은 0으로 계산되고, 모두 입력해야 영수증을 발행할 수 있어요.',
+            })}
+          >
+            {daily ? (
+              <PatternEditor
+                type="household"
+                unitLabel={unitLabel}
+                value={dailyDays}
+                onChange={setDailyDays}
+              />
+            ) : (
+              <PatternEditor
+                type={type}
+                unitLabel={unitLabel}
+                value={pattern}
+                onChange={setPattern}
+              />
+            )}
+          </Field>
+          {daily && (
+            <Field label="기본 인원 (선택)" className="max-w-40">
+              <Input
+                inputMode="numeric"
+                value={usual}
+                placeholder="예: 30"
+                onChange={(e) => setUsual(e.target.value.replace(/[^0-9]/g, '').slice(0, 5))}
+              />
+            </Field>
+          )}
+
+          <Field label="기준 가격" group>
+            <PricePicker
+              state={state}
+              date={start}
+              value={price}
+              onChange={setPrice}
+              name="new-price"
+              customerType={type}
+              perWeek={perWeek}
             />
-          </label>
-          <p className="muted small">
-            선택한 요일마다 주문 인원을 입력해야 해요. 미입력일은 0으로 계산되고, 모두 입력해야
-            영수증을 발행할 수 있어요.
-          </p>
-        </>
-      ) : (
-        <PatternEditor type={type} unitLabel={unitLabel} value={pattern} onChange={setPattern} />
-      )}
+          </Field>
 
-      <h3>기준 가격</h3>
-      <PricePicker
-        state={state}
-        date={start}
-        value={price}
-        onChange={setPrice}
-        name="new-price"
-        customerType={type}
-        perWeek={perWeek}
-      />
+          <StartDatePicker value={start} onChange={setStart} label="배달 시작일" />
+        </Card>
 
-      <StartDatePicker value={start} onChange={setStart} label="언제부터 배달하나요?" />
-
-      <div className="preview-box">
-        <strong>미리보기</strong>
-        {!ready ? (
-          <p className="muted">이름과 가격을 넣으면 이번 달 금액이 보여요.</p>
-        ) : result && 'message' in result ? (
-          <Notice>{result.message}</Notice>
-        ) : (
-          <p>{previewText ?? '이번 달 배달이 없어요.'}</p>
-        )}
+        <Card className="sticky top-0 min-w-0 flex-[1_1_280px]">
+          <CardHeader title="미리보기" />
+          <div className="flex flex-col gap-1 p-4">
+            {!ready ? (
+              <p className="m-0 text-[15px] text-zinc-600">
+                이름과 기준 가격을 입력하면 첫 달 금액이 보여요.
+              </p>
+            ) : result && 'message' in result ? (
+              <Notice>{result.message}</Notice>
+            ) : !first ? (
+              <p className="m-0 text-[15px] text-zinc-600">{monthLabel(month)} 배달이 없어요.</p>
+            ) : daily ? (
+              <>
+                <span className="text-sm text-zinc-600">
+                  {monthLabel(month)} 인원 입력일 {first.entryDays}일
+                </span>
+                <span className="text-[15px]">
+                  {dayLabel(start, false)}부터 입력한 인원으로 계산돼요.
+                </span>
+              </>
+            ) : (
+              <>
+                <span className="text-sm text-zinc-600">
+                  {monthLabel(month)} 배달 {first.count}
+                  {unitLabel}
+                </span>
+                <span className="text-2xl font-bold">{won(first.total)}</span>
+                <span className="text-[13px] text-zinc-600">{dayLabel(start, false)}부터</span>
+              </>
+            )}
+          </div>
+          <div className="flex flex-col gap-2 px-4 pb-4">
+            <Button
+              variant="primary"
+              className="justify-center"
+              disabled={!ready || (result !== null && 'message' in result)}
+              onClick={() => void submit()}
+            >
+              등록
+            </Button>
+            <Button className="justify-center" onClick={() => onDone(null)}>
+              취소
+            </Button>
+          </div>
+        </Card>
       </div>
-
-      <div className="actions">
-        <button
-          className="primary"
-          disabled={!ready || (result !== null && 'message' in result)}
-          onClick={() => void submit()}
-        >
-          등록하기
-        </button>
-        <button onClick={() => onDone(null)}>취소</button>
-      </div>
-    </section>
+    </div>
   );
 }

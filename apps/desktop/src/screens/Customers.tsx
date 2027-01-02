@@ -7,9 +7,15 @@ import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { monthLabel, won } from '../lib/format';
 import { customerPriceLabel } from '../lib/prices';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { DataTable, TableScroll, Td, Th } from '../components/ui/data-table';
+import { PageHead } from '../components/ui/page-head';
+import { Segmented } from '../components/ui/segmented';
 import { patternText } from '../ui/PatternEditor';
 
-type Filter = 'all' | 'household' | 'company' | 'archived';
+type Filter = 'all' | 'household' | 'company';
 type Sort = 'name' | 'recent' | 'amount';
 
 interface Props {
@@ -35,6 +41,7 @@ export function Customers({ month, onOpenCustomer, onNewCustomer }: Props) {
   const today = localClock().today;
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
+  const [withArchived, setWithArchived] = useState(false);
   const [sort, setSort] = useState<Sort>('name');
 
   const rows = useMemo(
@@ -61,19 +68,10 @@ export function Customers({ month, onOpenCustomer, onNewCustomer }: Props) {
     [state, month, today],
   );
 
-  const counts = {
-    all: state.customers.filter((c) => !c.archived_at).length,
-    household: state.customers.filter((c) => !c.archived_at && c.type === 'household').length,
-    company: state.customers.filter((c) => !c.archived_at && c.type === 'company').length,
-    archived: state.customers.filter((c) => c.archived_at).length,
-  };
-
-  const shown = rows
-    .filter(({ c }) =>
-      filter === 'archived'
-        ? !!c.archived_at
-        : !c.archived_at && (filter === 'all' || c.type === filter),
-    )
+  const pool = rows.filter(({ c }) => withArchived || !c.archived_at);
+  const archivedCount = state.customers.filter((c) => c.archived_at).length;
+  const shown = pool
+    .filter(({ c }) => filter === 'all' || c.type === filter)
     .filter(({ c }) => matchesCustomer(c, query))
     .sort((a, b) =>
       sort === 'name'
@@ -83,102 +81,146 @@ export function Customers({ month, onOpenCustomer, onNewCustomer }: Props) {
           : (b.total ?? 0) - (a.total ?? 0),
     );
 
-  const labels: Record<Filter, string> = {
-    all: '전체',
-    household: '가정',
-    company: '회사',
-    archived: '보관한 고객',
-  };
-
   return (
-    <section className="page wide">
-      <div className="page-head">
-        <h2>고객 관리</h2>
-        <button className="primary" onClick={onNewCustomer}>
-          <UserPlus size={20} aria-hidden /> 새 고객
-        </button>
-      </div>
-      <div className="toolbar">
-        <label className="search">
-          <Search size={20} aria-hidden />
-          <input
-            type="search"
-            value={query}
-            placeholder="이름·전화번호·주소로 찾기"
-            aria-label="고객 찾기"
-            onChange={(e) => setQuery(e.target.value)}
+    <div className="flex min-h-0 flex-col gap-5">
+      <PageHead
+        title="고객"
+        meta={`${pool.length}곳`}
+        actions={
+          <Button variant="primary" onClick={onNewCustomer}>
+            <UserPlus size={18} aria-hidden /> 새 고객
+          </Button>
+        }
+      />
+      <Card className="flex min-h-0 flex-col overflow-hidden">
+        <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-3">
+          <label className="flex h-11 min-w-56 flex-1 basis-64 items-center gap-2 rounded-lg border border-solid border-zinc-200 bg-white px-3 text-zinc-500 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-zinc-950 sm:max-w-80">
+            <Search size={18} aria-hidden />
+            <input
+              type="search"
+              className="w-full border-0 bg-transparent p-0 text-[15px] text-zinc-950 outline-none"
+              value={query}
+              placeholder="이름 · 전화번호 · 주소 검색"
+              aria-label="고객 검색"
+              onChange={(e) => setQuery(e.target.value)}
+            />
+          </label>
+          <Segmented
+            label="고객 종류"
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { value: 'all', label: `전체 ${pool.length}` },
+              {
+                value: 'household',
+                label: `가정 ${pool.filter(({ c }) => c.type === 'household').length}`,
+              },
+              {
+                value: 'company',
+                label: `회사 ${pool.filter(({ c }) => c.type === 'company').length}`,
+              },
+            ]}
           />
-        </label>
-        <div className="segmented" role="group" aria-label="고객 종류">
-          {(Object.keys(labels) as Filter[]).map((f) => (
-            <button
-              key={f}
-              className={filter === f ? 'on' : ''}
-              aria-pressed={filter === f}
-              onClick={() => setFilter(f)}
-            >
-              {labels[f]} {counts[f]}
-            </button>
-          ))}
-        </div>
-        <select value={sort} onChange={(e) => setSort(e.target.value as Sort)} aria-label="정렬">
-          <option value="name">이름순</option>
-          <option value="recent">최근 등록순</option>
-          <option value="amount">{monthLabel(month)} 금액 큰 순</option>
-        </select>
-      </div>
-
-      <div className="table-wrap">
-        <table className="list-table">
-          <thead>
-            <tr>
-              <th>이름</th>
-              <th>종류</th>
-              <th>배달 요일</th>
-              <th>기준 가격</th>
-              <th>전화번호</th>
-              <th>주소</th>
-              <th className="num">{monthLabel(month)}</th>
-            </tr>
-          </thead>
-          <tbody>
-            {shown.map(({ c, total, count, pattern, price }) => (
-              <tr key={c.id} onClick={() => onOpenCustomer(c.id)} className="clickable">
-                <td>
-                  <button className="link" onClick={() => onOpenCustomer(c.id)}>
-                    {c.name}
-                  </button>
-                </td>
-                <td>{c.type === 'company' ? '회사' : '가정'}</td>
-                <td>{pattern}</td>
-                <td>{price}</td>
-                <td className="nowrap">{c.phone ?? ''}</td>
-                <td className="ellipsis">{c.address ?? ''}</td>
-                <td className="num nowrap">
-                  {total === null ? (
-                    <span className="muted">계산 안 됨</span>
-                  ) : (
-                    <>
-                      <span className="muted small">
-                        {count}
-                        {c.unit_label}{' '}
-                      </span>
-                      {won(total)}
-                    </>
-                  )}
-                </td>
-              </tr>
-            ))}
-            {shown.length === 0 && (
-              <tr>
-                <td colSpan={7} className="muted empty-row">
-                  {query ? `'${query}'에 맞는 고객이 없어요.` : '고객이 없어요.'}
-                </td>
-              </tr>
+          <div className="ml-auto flex flex-wrap items-center gap-3">
+            {archivedCount > 0 && (
+              <label className="flex min-h-11 items-center gap-2 text-[15px] font-medium">
+                <input
+                  type="checkbox"
+                  className="m-0 size-[18px] accent-zinc-950"
+                  checked={withArchived}
+                  onChange={(e) => setWithArchived(e.target.checked)}
+                />
+                보관한 고객 포함 ({archivedCount})
+              </label>
             )}
-          </tbody>
-        </table>
-      </div>
-    </section>
+            <select
+              className="h-11 cursor-pointer rounded-lg border border-solid border-zinc-200 bg-white px-3 text-[15px] font-medium text-zinc-950"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+              aria-label="정렬"
+            >
+              <option value="name">이름순</option>
+              <option value="recent">최근 등록순</option>
+              <option value="amount">{monthLabel(month)} 금액순</option>
+            </select>
+          </div>
+        </div>
+
+        {shown.length === 0 ? (
+          <p className="m-0 px-4 py-10 text-center text-zinc-600">
+            {query ? `'${query}'에 맞는 고객이 없어요.` : '고객이 없어요.'}
+          </p>
+        ) : (
+          <TableScroll className="max-h-[66vh] min-h-0">
+            <DataTable className="min-w-[860px]">
+              <thead>
+                <tr>
+                  <Th>이름</Th>
+                  <Th>종류</Th>
+                  <Th>배달 요일</Th>
+                  <Th>기준 가격</Th>
+                  <Th>전화번호</Th>
+                  <Th className="text-right">{monthLabel(month)} 청구</Th>
+                  <Th aria-label="열기" />
+                </tr>
+              </thead>
+              <tbody>
+                {shown.map(({ c, total, count, pattern, price }) => (
+                  <tr
+                    key={c.id}
+                    onClick={() => onOpenCustomer(c.id)}
+                    className="cursor-pointer hover:bg-zinc-50"
+                  >
+                    <Td>
+                      <div className="flex flex-wrap items-center gap-2 font-semibold">
+                        {c.name}
+                        {c.archived_at && <Badge>보관</Badge>}
+                      </div>
+                      {c.address && (
+                        <div className="max-w-64 truncate text-sm text-zinc-600">{c.address}</div>
+                      )}
+                    </Td>
+                    <Td>
+                      <Badge>{c.type === 'company' ? '회사' : '가정'}</Badge>
+                    </Td>
+                    <Td>{pattern}</Td>
+                    <Td>{price}</Td>
+                    <Td className="whitespace-nowrap">{c.phone ?? ''}</Td>
+                    <Td className="text-right whitespace-nowrap">
+                      {total === null ? (
+                        <span className="text-zinc-600">계산 안 됨</span>
+                      ) : (
+                        <>
+                          <span className="text-sm text-zinc-600">
+                            {count}
+                            {c.unit_label}{' '}
+                          </span>
+                          <span className="font-semibold">{won(total)}</span>
+                        </>
+                      )}
+                    </Td>
+                    <Td className="text-right">
+                      <Button
+                        size="sm"
+                        aria-label={`${c.name} 열기`}
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          onOpenCustomer(c.id);
+                        }}
+                      >
+                        열기
+                      </Button>
+                    </Td>
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </TableScroll>
+        )}
+        <div className="border-t border-zinc-200 px-4 py-2.5 text-sm text-zinc-600">
+          {pool.length}곳 중 {shown.length}곳 표시
+        </div>
+      </Card>
+    </div>
   );
 }

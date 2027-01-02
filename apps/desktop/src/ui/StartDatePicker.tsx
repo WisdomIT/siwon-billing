@@ -1,5 +1,6 @@
 import { getSetting, type DbState } from '@siwon/commands';
-import { useState } from 'react';
+import { useId, useState } from 'react';
+import { ChoiceList } from '../components/ui/choice-list';
 import { localClock } from '../data/dataStore';
 import { dayLabel, defaultStartKey, startOptions, type StartKey } from '../lib/format';
 import { DateField } from './DateField';
@@ -15,11 +16,13 @@ export function defaultStartDate(state: DbState): string {
 interface Props {
   value: string;
   onChange: (date: string) => void;
+  /** 묶음 위에 보일 질문. 빈 글자면 보이지 않는다 */
   label?: string;
 }
 
 /** "언제부터?" 오늘 / 내일 / 다음 주 월요일 / 다음 달 1일 / 날짜 직접 선택 */
 export function StartDatePicker({ value, onChange, label = '언제부터 바뀌나요?' }: Props) {
+  const name = useId();
   const { today } = localClock();
   const options = startOptions(today);
   const preset = options.find((o) => o.date === value);
@@ -27,37 +30,33 @@ export function StartDatePicker({ value, onChange, label = '언제부터 바뀌�
   const selected: StartKey = custom || !preset ? 'custom' : preset.key;
 
   return (
-    <fieldset className="choices">
-      <legend>{label}</legend>
-      {options.map((o) => (
-        <label key={o.key} className="choice">
-          <input
-            type="radio"
-            name="start"
-            checked={selected === o.key}
-            onChange={() => {
-              setCustom(false);
-              onChange(o.date);
-            }}
-          />
-          {o.label}
-        </label>
-      ))}
-      <label className="choice">
-        <input
-          type="radio"
-          name="start"
-          checked={selected === 'custom'}
-          onChange={() => setCustom(true)}
-        />
-        날짜 직접 고르기
-        {selected === 'custom' && <DateField value={value} onChange={onChange} label="시작 날짜" />}
-      </label>
+    <div className="flex flex-col gap-2">
+      {label && <span className="text-[15px] font-semibold">{label}</span>}
+      <ChoiceList<StartKey>
+        label={label || '시작 날짜'}
+        name={name}
+        value={selected}
+        onChange={(key) => {
+          const o = options.find((x) => x.key === key);
+          if (o) {
+            setCustom(false);
+            onChange(o.date);
+          } else setCustom(true);
+        }}
+        options={[
+          ...options.map((o) => ({ value: o.key, label: o.label })),
+          {
+            value: 'custom' as const,
+            label: '날짜 선택',
+            extra: <DateField value={value} onChange={onChange} label="시작 날짜" />,
+          },
+        ]}
+      />
       {value < today && (
         <Notice>
           {dayLabel(value)}은(는) 이미 지난 날짜예요. 지난 배달 내역이 바뀔 수 있어요.
         </Notice>
       )}
-    </fieldset>
+    </div>
   );
 }
