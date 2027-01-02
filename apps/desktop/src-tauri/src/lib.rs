@@ -71,7 +71,7 @@ fn receipts_root(app: &tauri::AppHandle, db: &State<'_, AppDb>) -> PathBuf {
         .join(files::ROOT_NAME)
 }
 
-/// 영수증 PDF·PNG 저장. 반환값 = 저장한 폴더 경로
+/// 영수증 PDF 저장. 반환값 = 저장한 폴더 경로
 #[tauri::command]
 fn save_receipt_files(
     app: tauri::AppHandle,
@@ -81,6 +81,18 @@ fn save_receipt_files(
 ) -> Result<String, AppError> {
     let root = receipts_root(&app, &db);
     files::write_files(&root, &month, &files).map(|p| p.to_string_lossy().into_owned())
+}
+
+/// 앱 창의 인쇄 창을 연다 (영수증 출력). 인쇄할 내용은 화면 쪽에서 준비한다
+#[tauri::command]
+fn print_window(window: tauri::WebviewWindow) -> Result<(), AppError> {
+    window.print().map_err(|e| {
+        AppError::new(
+            "PRINT_FAILED",
+            "인쇄 창을 열지 못했어요. 프린터가 연결되어 있는지 확인해 주세요.",
+            e.to_string(),
+        )
+    })
 }
 
 /// 영수증 폴더를 파일 탐색기로 열기 (영수증 폴더 안쪽만)
@@ -151,6 +163,7 @@ pub fn run() {
             apply_mutations,
             backup_now,
             save_receipt_files,
+            print_window,
             open_receipt_folder
         ])
         .run(tauri::generate_context!())

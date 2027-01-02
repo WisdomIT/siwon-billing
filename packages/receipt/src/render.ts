@@ -16,10 +16,27 @@ import {
   type AmountRow,
 } from './rows';
 
+/** 영수증 크기: 한 장에 1개(full) / 2개(half, 가로로 긴 칸) / 4개(quarter, 세로로 긴 칸) */
+export type ReceiptLayout = 'full' | 'half' | 'quarter';
+
 export interface RenderOptions {
   /** 아직 발행 전: 머리에 "미리보기" 표시 */
   preview?: boolean;
+  /** 한 장에 여러 개 넣을 때의 작은 모양. 거래명세서는 항상 full */
+  layout?: ReceiptLayout;
 }
+
+/** A4 한 장의 크기(css px). 영수증 폭 720px = 210mm 기준 */
+export const SHEET_SIZE = { width: 720, height: 1018 } as const;
+
+/** 작은 모양 한 칸의 크기(css px) */
+export const CELL_SIZE: Record<
+  Exclude<ReceiptLayout, 'full'>,
+  { width: number; height: number }
+> = {
+  half: { width: 720, height: 509 },
+  quarter: { width: 360, height: 509 },
+};
 
 const WD_KO: Record<Weekday, string> = {
   mon: '월',
@@ -195,6 +212,57 @@ export const RECEIPT_CSS = `
 .siwon-receipt .amounts .r-due th, .siwon-receipt .amounts .r-due td { border-top: 2px solid #22211e; font-weight: 600; font-size: 20px; padding-top: 12px; }
 .siwon-receipt .amounts .r-due .num { color: #b5341f; }
 .siwon-receipt footer { margin-top: 28px; padding-top: 12px; border-top: 1px solid #ebe9e4; font-size: 14px; display: grid; gap: 4px; }
+
+/* ── 한 장에 2개: 가로로 긴 칸. 왼쪽 달력, 오른쪽 이름·금액 ── */
+.siwon-receipt.half {
+  width: 720px; padding: 26px 34px 22px; font-size: 13px; line-height: 1.45;
+  display: grid; grid-template-columns: 296px minmax(0, 1fr); grid-template-rows: auto 1fr auto; column-gap: 30px;
+}
+.siwon-receipt.half header { grid-column: 2; grid-row: 1; padding-bottom: 12px; }
+.siwon-receipt.half main { display: contents; }
+.siwon-receipt.half .deliveries { grid-column: 1; grid-row: 1 / span 3; }
+.siwon-receipt.half .money { grid-column: 2; grid-row: 2; }
+.siwon-receipt.half footer { grid-column: 2; grid-row: 3; margin-top: 14px; padding-top: 8px; font-size: 12px; }
+.siwon-receipt.half header .top { min-height: 18px; font-size: 11px; }
+.siwon-receipt.half .badge { padding: 1px 6px; }
+.siwon-receipt.half h1 { font-size: 18px; margin: 6px 0 2px; }
+.siwon-receipt.half .to { font-size: 15px; }
+.siwon-receipt.half .k { font-size: 11px; margin-right: 6px; }
+.siwon-receipt.half h2 { font-size: 12px; margin: 0 0 6px; }
+.siwon-receipt.half .cal th, .siwon-receipt.half .cal td { width: 42px; height: 34px; font-size: 14px; }
+.siwon-receipt.half .cal th { height: 24px; font-size: 12px; }
+.siwon-receipt.half .cal .on { width: 28px; height: 28px; }
+.siwon-receipt.half .legend, .siwon-receipt.half .notes { font-size: 11.5px; }
+.siwon-receipt.half .notes { margin-top: 8px; }
+.siwon-receipt.half .amounts { margin-top: 0; font-size: 13px; }
+.siwon-receipt.half .amounts th, .siwon-receipt.half .amounts td { padding: 4px 0; }
+.siwon-receipt.half .amounts .detail { padding-left: 8px; }
+.siwon-receipt.half .amounts .r-total th, .siwon-receipt.half .amounts .r-total td { font-size: 14px; padding-top: 7px; }
+.siwon-receipt.half .amounts .r-due th, .siwon-receipt.half .amounts .r-due td { font-size: 16px; padding-top: 8px; }
+
+/* ── 한 장에 4개: 세로로 긴 칸. 위에서 아래로 ── */
+.siwon-receipt.quarter { width: 360px; padding: 18px 20px 14px; font-size: 11px; line-height: 1.4; display: flex; flex-direction: column; }
+.siwon-receipt.quarter header { padding-bottom: 8px; }
+.siwon-receipt.quarter main { flex: 1; }
+.siwon-receipt.quarter header .top { min-height: 14px; font-size: 9.5px; }
+.siwon-receipt.quarter .badge { padding: 0 5px; border-radius: 4px; }
+.siwon-receipt.quarter h1 { font-size: 14px; margin: 4px 0 1px; }
+.siwon-receipt.quarter .to { font-size: 12.5px; margin-top: 1px; }
+.siwon-receipt.quarter .k { font-size: 9.5px; margin-right: 5px; }
+.siwon-receipt.quarter h2 { font-size: 10px; margin: 0 0 3px; }
+.siwon-receipt.quarter .cal { width: 100%; }
+.siwon-receipt.quarter .cal th, .siwon-receipt.quarter .cal td { width: auto; height: 24px; font-size: 11.5px; }
+.siwon-receipt.quarter .cal th { height: 18px; font-size: 10px; }
+.siwon-receipt.quarter .cal .on { width: 21px; height: 21px; border-width: 1.5px; }
+.siwon-receipt.quarter .legend { font-size: 9.5px; margin-top: 2px; gap: 4px; }
+.siwon-receipt.quarter .legend .dot { width: 9px; height: 9px; border-width: 1.5px; }
+.siwon-receipt.quarter .notes { font-size: 9.5px; margin-top: 4px; }
+.siwon-receipt.quarter .amounts { margin-top: 10px; font-size: 11px; }
+.siwon-receipt.quarter .amounts th, .siwon-receipt.quarter .amounts td { padding: 2.5px 0; }
+.siwon-receipt.quarter .amounts .detail { padding-left: 6px; }
+.siwon-receipt.quarter .amounts .r-total th, .siwon-receipt.quarter .amounts .r-total td { font-size: 12px; padding-top: 5px; }
+.siwon-receipt.quarter .amounts .r-due th, .siwon-receipt.quarter .amounts .r-due td { font-size: 13.5px; padding-top: 6px; }
+.siwon-receipt.quarter footer { margin-top: 8px; padding-top: 6px; font-size: 10px; gap: 1px; }
 `;
 
 /** 영수증 본문 조각: <div class="siwon-receipt">…</div> (RECEIPT_CSS와 함께 쓴다) */
@@ -204,16 +272,63 @@ export function renderReceiptFragment(s: InvoiceSnapshot, opts: RenderOptions = 
   const notesHtml = notes.length
     ? `<ul class="notes">${notes.map((n) => `<li>${e(n)}</li>`).join('')}</ul>`
     : '';
-  const body =
+  // 거래명세서는 날짜별 표가 있어 작은 모양이 없다
+  const layout = kind === 'statement' ? 'full' : (opts.layout ?? 'full');
+  const deliveries =
     kind === 'statement'
       ? `${dayTable(s)}${notesHtml}`
       : `<h2>배달한 날</h2>${miniCalendar(s)}${notesHtml}`;
-  return `<div class="siwon-receipt">
+  return `<div class="siwon-receipt${layout === 'full' ? '' : ` ${layout}`}">
 ${header(s, opts)}
-<main>${body}
-${amountTable(amountRows(s))}</main>
+<main><section class="deliveries">${deliveries}</section>
+<section class="money">${amountTable(amountRows(s))}</section></main>
 ${footer(s)}
 </div>`;
+}
+
+/** 한 장에 넣을 수 있는 개수 */
+export type PerSheet = 1 | 2 | 4;
+
+/**
+ * A4 한 장에 영수증 2개(위·아래) 또는 4개(2×2)를 놓은 조각. 칸 사이 점선을 따라 자른다.
+ * RECEIPT_CSS + SHEET_CSS와 함께 쓴다. 빈 칸은 비워 둔다.
+ */
+export function renderSheetFragment(snaps: InvoiceSnapshot[], perSheet: 2 | 4): string {
+  const layout: ReceiptLayout = perSheet === 2 ? 'half' : 'quarter';
+  const cells = Array.from({ length: perSheet }, (_, i) => {
+    const snap = snaps[i];
+    return `<div class="cell">${snap ? renderReceiptFragment(snap, { layout }) : ''}</div>`;
+  }).join('\n');
+  return `<div class="siwon-sheet n${perSheet}">
+${cells}
+</div>`;
+}
+
+/** 여러 개를 놓은 종이의 모양 */
+export const SHEET_CSS = `
+.siwon-sheet { box-sizing: border-box; width: ${SHEET_SIZE.width}px; height: ${SHEET_SIZE.height}px; background: #fff; display: grid; overflow: hidden; }
+.siwon-sheet.n2 { grid-template-rows: 1fr 1fr; }
+.siwon-sheet.n4 { grid-template-columns: 1fr 1fr; grid-template-rows: 1fr 1fr; }
+.siwon-sheet .cell { box-sizing: border-box; min-width: 0; min-height: 0; overflow: hidden; }
+.siwon-sheet .cell > .siwon-receipt { height: 100%; }
+.siwon-sheet.n2 .cell:nth-child(2) { border-top: 1px dashed #a1a1aa; }
+.siwon-sheet.n4 .cell:nth-child(2n) { border-left: 1px dashed #a1a1aa; }
+.siwon-sheet.n4 .cell:nth-child(n + 3) { border-top: 1px dashed #a1a1aa; }
+`;
+
+function htmlDocument(title: string, body: string, fontCss: string): string {
+  return `<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><title>${e(title)}</title>
+<style>${fontCss}
+html, body { margin: 0; background: #fff; }
+body > .siwon-receipt, body > .siwon-sheet { margin: 0 auto; }
+${RECEIPT_CSS}${SHEET_CSS}</style></head>
+<body>${body}</body></html>`;
+}
+
+/** 여러 개를 놓은 종이 한 장의 HTML 문서 (미리보기 iframe용) */
+export function renderSheetHtml(snaps: InvoiceSnapshot[], perSheet: 2 | 4, fontCss = ''): string {
+  return htmlDocument('영수증', renderSheetFragment(snaps, perSheet), fontCss);
 }
 
 /** 완성된 HTML 문서 한 장 (미리보기 iframe용). 글꼴 CSS가 있으면 함께 넣는다 */
@@ -223,11 +338,9 @@ export function renderReceiptHtml(
   fontCss = '',
 ): string {
   const title = receiptKind(s) === 'statement' ? '거래명세서' : '영수증';
-  return `<!doctype html>
-<html lang="ko"><head><meta charset="utf-8"><title>${e(s.customer.name)} ${e(s.month)} ${title}</title>
-<style>${fontCss}
-html, body { margin: 0; background: #fff; }
-.siwon-receipt { margin: 0 auto; }
-${RECEIPT_CSS}</style></head>
-<body>${renderReceiptFragment(s, opts)}</body></html>`;
+  return htmlDocument(
+    `${s.customer.name} ${s.month} ${title}`,
+    renderReceiptFragment(s, opts),
+    fontCss,
+  );
 }

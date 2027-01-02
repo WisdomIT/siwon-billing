@@ -79,6 +79,15 @@ export function saveReceiptFiles(month: string, files: OutFile[]): Promise<strin
   });
 }
 
+/** 지금 창의 인쇄 창을 연다 (인쇄할 내용은 receiptExport가 붙여 둔다) */
+export function printWindow(): Promise<void> {
+  if (memory) {
+    window.print();
+    return Promise.resolve();
+  }
+  return call<void>('print_window');
+}
+
 /** 저장한 영수증 폴더를 파일 탐색기로 열기 */
 export function openReceiptFolder(path: string): Promise<void> {
   if (memory) return Promise.resolve();
