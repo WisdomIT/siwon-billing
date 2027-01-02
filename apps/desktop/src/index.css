@@ -1,0 +1,39 @@
+/*
+ * 스타일 들어가는 곳.
+ * 새 화면은 Tailwind 유틸리티와 components/ui 부품으로 만든다.
+ * 옛 화면의 styles.css는 legacy 층에 두어, 유틸리티가 항상 이기게 한다.
+ * (화면을 새 디자인으로 옮길 때마다 styles.css에서 그 부분을 지운다.)
+ */
+@layer theme, base, legacy, components, utilities;
+@import 'tailwindcss/theme.css' layer(theme);
+@import './styles.css' layer(legacy);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme {
+  --font-sans:
+    'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui,
+    sans-serif;
+  /* 미입력·미수금에만 쓰는 빨강 */
+  --color-alert: #b91c1c;
+  --color-alert-soft: #fee2e2;
+}
+
+@layer base {
+  /* Tailwind 기본 초기화는 옛 화면을 흔들어서 쓰지 않는다. 테두리 유틸리티에 필요한 것만 둔다 */
+  div,
+  span,
+  p,
+  ul,
+  ol,
+  li,
+  nav,
+  aside,
+  header,
+  section,
+  a,
+  h1,
+  h2,
+  h3 {
+    border: 0 solid;
+  }
+}
