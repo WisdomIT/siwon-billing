@@ -1,6 +1,6 @@
 /**
- * 설정 > 기준 가격: 가정 가격표(줄 = 국·반찬, 칸 = 주 횟수) · 그 밖의 기준 가격 목록 ·
- * 가격 바꾸기(시작일·미리보기) · 이름·구성 바꾸기 · 쓰지 않기 · 새로 만들기
+ * 설정 > 기준 가격: 가정 기준 가격 표 · 그 밖의 기준 가격 · 가격 제안 기준 ·
+ * 가격 변경(시작일·미리보기) · 이름·구성 변경 · 사용 중지 · 새 기준 가격
  */
 import {
   compositionName,
@@ -11,8 +11,14 @@ import {
   type PricePlanRow,
 } from '@siwon/commands';
 import { resolveVersion } from '@siwon/engine';
-import { Pencil, Plus, TrendingUp } from 'lucide-react';
+import { Plus, TrendingUp } from 'lucide-react';
 import { useState } from 'react';
+import { Button } from '../components/ui/button';
+import { Card, CardHeader } from '../components/ui/card';
+import { ChangeSummary } from '../components/ui/change-summary';
+import { DataTable, TableScroll, Td, Th } from '../components/ui/data-table';
+import { Field } from '../components/ui/field';
+import { Input } from '../components/ui/input';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { dayLabel, won } from '../lib/format';
@@ -28,34 +34,308 @@ import { Modal } from '../ui/Modal';
 import { defaultStartDate, StartDatePicker } from '../ui/StartDatePicker';
 import { PriceRaise } from './PriceRaise';
 
+const SELECT_CLASS =
+  'h-11 cursor-pointer rounded-lg border border-solid border-zinc-200 bg-white px-3 text-[15px] font-medium text-zinc-950';
+
+/** 오늘 그 기준 가격을 쓰는 고객 수 */
+function useUsage() {
+  const state = useData();
+  const today = localClock().today;
+  return (planId: number) =>
+    state.customers.filter((c) => {
+      if (c.archived_at) return false;
+      const v = resolveVersion(customerRules(state, c.id).priceVersions, today);
+      return v?.mode === 'plan' && v.planId === planId;
+    }).length;
+}
+
 export function PlanSettings() {
   const state = useData();
   const { apply } = useApply();
   const today = localClock().today;
-  const [form, setForm] = useState<CompositionForm>(EMPTY_FORM);
-  /** 이름을 직접 고치기 전에는 구성에서 만든 이름을 쓴다 */
-  const [typedName, setTypedName] = useState<string | null>(null);
-  const [newPrice, setNewPrice] = useState('');
+  const usage = useUsage();
   const [editing, setEditing] = useState<{
     plan: PricePlanRow;
     mode: 'menu' | 'price' | 'name';
   } | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [raising, setRaising] = useState(false);
+  const [creating, setCreating] = useState(false);
 
   const plans = activePlans(state);
   const archived = state.price_plans.filter((p) => p.archived_at);
-  const usage = (planId: number) =>
-    state.customers.filter((c) => {
-      if (c.archived_at) return false;
-      const v = resolveVersion(customerRules(state, c.id).priceVersions, today);
-      return v?.mode === 'plan' && v.planId === planId;
-    }).length;
   const upcoming = (planId: number) =>
     state.price_plan_versions
       .filter((v) => v.plan_id === planId && v.effective_from > today)
       .sort((a, b) => a.effective_from.localeCompare(b.effective_from));
 
+  const archive = (p: PricePlanRow) =>
+    apply([{ type: 'plan.archive', id: p.id }], `기준 가격 '${p.name}' 사용 중지`, {
+      confirm: true,
+      title: `'${p.name}'의 사용을 중지할까요? 새 고객에게 선택할 수 없게 되고, 이미 선택한 고객(${usage(p.id)}곳)은 그대로 이 가격이에요.`,
+    });
+
+  // 가정: 국·반찬·주 횟수가 모두 있는 가정용 기준 가격 (국 → 반찬 → 주 횟수 순)
+  const household = plans
+    .filter((p) => p.kind === 'household')
+    .filter(isComposed)
+    .sort(
+      (a, b) =>
+        a.soup_count - b.soup_count || a.side_count - b.side_count || a.per_week - b.per_week,
+    );
+  const others = plans.filter((p) => !household.some((g) => g.id === p.id));
+  const storeBase = state.store_price_versions.length ? priceOn(state, today) : null;
+
+  const nameCell = (p: PricePlanRow, withKind: boolean) => (
+    <Td>
+      <span className="font-semibold">{p.name}</span>
+      {withKind && kindText(p.kind) && (
+        <span className="text-sm text-zinc-600"> {kindText(p.kind)}</span>
+      )}
+      {upcoming(p.id).map((v) => (
+        <div key={v.id} className="text-[13px] text-zinc-600">
+          {dayLabel(v.effective_from)}부터 {won(v.unit_price)} 예정
+        </div>
+      ))}
+    </Td>
+  );
+  const tailCells = (p: PricePlanRow) => {
+    const price = planPriceOn(state, p.id, today);
+    const n = usage(p.id);
+    return (
+      <>
+        <Td className="text-right font-semibold whitespace-nowrap">
+          {price === null ? '—' : won(price)}
+        </Td>
+        <Td className="text-right whitespace-nowrap">{n > 0 ? `${n}곳` : ''}</Td>
+        <Td className="text-right">
+          <Button
+            size="sm"
+            aria-label={`${p.name} 변경`}
+            onClick={() => setEditing({ plan: p, mode: 'menu' })}
+          >
+            변경
+          </Button>
+        </Td>
+      </>
+    );
+  };
+
+  return (
+    <div className="flex min-h-0 flex-col gap-5">
+      <Card className="flex min-h-0 flex-col overflow-hidden">
+        <CardHeader
+          title={`가정 ${household.length}개`}
+          meta={<span className="text-sm text-zinc-600">1회·1인분 가격</span>}
+          action={
+            <>
+              <Button
+                size="sm"
+                disabled={plans.length === 0 && !storeBase}
+                onClick={() => setRaising(true)}
+              >
+                <TrendingUp size={16} aria-hidden /> 가격 한꺼번에 올리기
+              </Button>
+              <Button variant="primary" size="sm" onClick={() => setCreating(true)}>
+                <Plus size={16} aria-hidden /> 새 기준 가격
+              </Button>
+            </>
+          }
+        />
+        {household.length === 0 ? (
+          <p className="m-0 px-4 py-8 text-center text-zinc-600">가정 기준 가격이 없어요.</p>
+        ) : (
+          <TableScroll className="max-h-[52vh] min-h-0">
+            <DataTable className="min-w-[720px]">
+              <thead>
+                <tr>
+                  <Th>이름</Th>
+                  <Th className="text-right">국</Th>
+                  <Th className="text-right">반찬</Th>
+                  <Th className="text-right">주 횟수</Th>
+                  <Th className="text-right">가격</Th>
+                  <Th className="text-right">적용 고객</Th>
+                  <Th className="text-right">변경</Th>
+                </tr>
+              </thead>
+              <tbody>
+                {household.map((p) => (
+                  <tr key={p.id}>
+                    {nameCell(p, false)}
+                    <Td className="text-right whitespace-nowrap">{p.soup_count}개</Td>
+                    <Td className="text-right whitespace-nowrap">{p.side_count}개</Td>
+                    <Td className="text-right whitespace-nowrap">{p.per_week}회</Td>
+                    {tailCells(p)}
+                  </tr>
+                ))}
+              </tbody>
+            </DataTable>
+          </TableScroll>
+        )}
+      </Card>
+
+      <div className="flex flex-wrap items-start gap-5">
+        <Card className="min-w-0 flex-[1.4_1_420px] overflow-hidden">
+          <CardHeader title={`그 밖의 기준 가격 ${others.length}개`} />
+          {others.length === 0 ? (
+            <p className="m-0 px-4 py-8 text-center text-zinc-600">
+              회사용이나 구성이 없는 기준 가격이 없어요.
+            </p>
+          ) : (
+            <TableScroll className="max-h-72">
+              <DataTable className="min-w-[420px]">
+                <thead>
+                  <tr>
+                    <Th>이름</Th>
+                    <Th className="text-right">가격</Th>
+                    <Th className="text-right">적용 고객</Th>
+                    <Th className="text-right">변경</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {others.map((p) => (
+                    <tr key={p.id}>
+                      {nameCell(p, true)}
+                      {tailCells(p)}
+                    </tr>
+                  ))}
+                </tbody>
+              </DataTable>
+            </TableScroll>
+          )}
+          {storeBase !== null && (
+            <p className="m-0 border-t border-zinc-200 px-4 py-2.5 text-sm text-zinc-600">
+              기준 가격을 선택하지 않은 고객은 가게 기본 단가 {won(storeBase)}가 적용돼요.
+            </p>
+          )}
+        </Card>
+        <Card className="min-w-0 flex-[1_1_300px]">
+          <CardHeader title="가격 제안 기준" />
+          <SidePriceSetting />
+        </Card>
+      </div>
+
+      {archived.length > 0 && (
+        <Card className="overflow-hidden">
+          <CardHeader
+            title={`사용 중지한 기준 가격 ${archived.length}개`}
+            action={
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-expanded={showArchived}
+                onClick={() => setShowArchived((v) => !v)}
+              >
+                {showArchived ? '접기' : '보기'}
+              </Button>
+            }
+            className={showArchived ? '' : 'border-b-0'}
+          />
+          {showArchived && (
+            <ul className="m-0 max-h-64 list-none overflow-y-auto p-0">
+              {archived.map((p) => (
+                <li
+                  key={p.id}
+                  className="flex items-center justify-between gap-3 border-t border-zinc-200 px-4 py-2 first:border-t-0"
+                >
+                  <span>{p.name}</span>
+                  <Button
+                    size="sm"
+                    onClick={() =>
+                      void apply(
+                        [{ type: 'plan.restore', id: p.id }],
+                        `기준 가격 '${p.name}' 다시 사용`,
+                      )
+                    }
+                  >
+                    다시 사용
+                  </Button>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
+
+      {raising && <PriceRaise onClose={() => setRaising(false)} />}
+      {creating && <PlanCreateDialog onClose={() => setCreating(false)} />}
+      {editing?.mode === 'menu' && (
+        <Modal
+          title={editing.plan.name}
+          subtitle="기준 가격 변경"
+          onClose={() => setEditing(null)}
+          actions={<Button onClick={() => setEditing(null)}>닫기</Button>}
+        >
+          <dl className="m-0 overflow-hidden rounded-lg border border-zinc-200">
+            <Kv
+              k="지금 1회 가격"
+              v={(() => {
+                const price = planPriceOn(state, editing.plan.id, today);
+                return price === null ? '—' : won(price);
+              })()}
+            />
+            <Kv k="적용 고객" v={`${usage(editing.plan.id)}곳`} />
+            {upcoming(editing.plan.id).map((v) => (
+              <Kv
+                key={v.id}
+                k={`${dayLabel(v.effective_from)}부터`}
+                v={`${won(v.unit_price)} 예정`}
+              />
+            ))}
+          </dl>
+          <div className="flex flex-wrap gap-2">
+            <Button
+              variant="primary"
+              data-autofocus
+              onClick={() => setEditing({ plan: editing.plan, mode: 'price' })}
+            >
+              가격 변경
+            </Button>
+            <Button onClick={() => setEditing({ plan: editing.plan, mode: 'name' })}>
+              이름·구성 변경
+            </Button>
+            <Button
+              onClick={() => {
+                const p = editing.plan;
+                setEditing(null);
+                void archive(p);
+              }}
+            >
+              사용 중지
+            </Button>
+          </div>
+        </Modal>
+      )}
+      {editing?.mode === 'price' && (
+        <PlanPriceDialog plan={editing.plan} onClose={() => setEditing(null)} />
+      )}
+      {editing?.mode === 'name' && (
+        <PlanNameDialog plan={editing.plan} onClose={() => setEditing(null)} />
+      )}
+    </div>
+  );
+}
+
+function Kv({ k, v }: { k: string; v: string }) {
+  return (
+    <div className="flex items-baseline justify-between gap-6 border-t border-zinc-200 px-4 py-2.5 text-[15px] first:border-t-0">
+      <dt className="text-zinc-600">{k}</dt>
+      <dd className="m-0 text-right font-medium">{v}</dd>
+    </div>
+  );
+}
+
+/** 새 기준 가격: 구성 → 이름(자동) → 가격(제안) */
+function PlanCreateDialog({ onClose }: { onClose: () => void }) {
+  const state = useData();
+  const { apply } = useApply();
+  const today = localClock().today;
+  const [form, setForm] = useState<CompositionForm>(EMPTY_FORM);
+  /** 이름을 직접 수정하기 전에는 구성에서 만든 이름을 쓴다 */
+  const [typedName, setTypedName] = useState<string | null>(null);
+  const [newPrice, setNewPrice] = useState('');
+
+  const plans = activePlans(state);
   const composition = formComposition(form);
   const newName = typedName ?? compositionName(composition);
   // 가격 제안: 같은 국·주 횟수에서 반찬 수만 다른 기준 가격 ± 반찬 1개 값 (오늘 가격 기준)
@@ -74,8 +354,7 @@ export function PlanSettings() {
           },
         ];
   });
-  const fallbackSidePrice = Number(getSetting(state, 'side_price'));
-  const suggestion = suggestPlanPrice(priced, composition, fallbackSidePrice);
+  const suggestion = suggestPlanPrice(priced, composition, Number(getSetting(state, 'side_price')));
   const similar = suggestion ? [] : similarPlans(priced, composition);
   const exists = plans.some(
     (p) =>
@@ -88,7 +367,7 @@ export function PlanSettings() {
   const create = async () => {
     const ok = await apply(
       [
-        // 새 기준 가격은 '예전부터' 그 가격 (고객에게 고를 때 시작일과 상관없이 쓸 수 있게)
+        // 새 기준 가격은 '예전부터' 그 가격 (고객에게 선택할 때 시작일과 상관없이 쓸 수 있게)
         {
           type: 'plan.create',
           name: newName,
@@ -99,308 +378,83 @@ export function PlanSettings() {
       ],
       `기준 가격 '${newName.trim()}' ${won(Number(newPrice))} 추가`,
     );
-    if (ok) {
-      setForm(EMPTY_FORM);
-      setTypedName(null);
-      setNewPrice('');
-    }
+    if (ok) onClose();
   };
-  const archive = (p: PricePlanRow) =>
-    apply([{ type: 'plan.archive', id: p.id }], `기준 가격 '${p.name}' 쓰지 않기`, {
-      confirm: true,
-      title: `'${p.name}'을(를) 더 쓰지 않을까요? 새 고객에게 선택할 수 없게 되고, 이미 선택한 고객(${usage(p.id)}곳)은 그대로 이 가격이에요.`,
-    });
-
-  // 가정 가격표: 국·반찬·주 횟수가 모두 있는 가정용 기준 가격
-  const grid = plans.filter((p) => p.kind === 'household').filter(isComposed);
-  const others = plans.filter((p) => !grid.some((g) => g.id === p.id));
-  const weeks = [...new Set(grid.map((p) => p.per_week))].sort((a, b) => a - b);
-  const dishes = [
-    ...new Map(grid.map((p) => [`${p.soup_count}/${p.side_count}`, p])).values(),
-  ].sort((a, b) => a.soup_count - b.soup_count || a.side_count - b.side_count);
-
-  const storeBase = state.store_price_versions.length ? priceOn(state, today) : null;
 
   return (
-    <>
-      <h3>기준 가격 (1회·1인분 가격)</h3>
-      <div className="row-actions start">
-        <button disabled={plans.length === 0 && !storeBase} onClick={() => setRaising(true)}>
-          <TrendingUp size={18} aria-hidden /> 가격 한꺼번에 올리기
-        </button>
-      </div>
-      <p className="muted">
-        고객마다 이 중 하나를 선택해요. 가격을 바꾸면 그 기준 가격을 선택한 고객 모두에게 시작일부터
-        적용돼요.
-      </p>
-      {grid.length > 0 && (
+    <Modal
+      title="새 기준 가격"
+      onClose={onClose}
+      actions={
         <>
-          <h4>가정 가격표</h4>
-          <div className="plan-grid-scroll">
-            <table className="list-table plan-grid">
-              <thead>
-                <tr>
-                  <th>구성</th>
-                  {weeks.map((w) => (
-                    <th key={w} className="num">
-                      주 {w}회
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {dishes.map((d) => (
-                  <tr key={`${d.soup_count}/${d.side_count}`}>
-                    <th scope="row">
-                      국 {d.soup_count} · 반찬 {d.side_count}
-                    </th>
-                    {weeks.map((w) => {
-                      const p = grid.find(
-                        (x) =>
-                          x.soup_count === d.soup_count &&
-                          x.side_count === d.side_count &&
-                          x.per_week === w,
-                      );
-                      if (!p)
-                        return (
-                          <td key={w} className="num">
-                            <button
-                              className="link small"
-                              aria-label={`국 ${d.soup_count} 반찬 ${d.side_count} 주 ${w}회 가격 추가`}
-                              onClick={() => {
-                                setForm({
-                                  kind: 'household',
-                                  soup: String(d.soup_count),
-                                  side: String(d.side_count),
-                                  week: String(w),
-                                });
-                                setTypedName(null);
-                              }}
-                            >
-                              추가
-                            </button>
-                          </td>
-                        );
-                      const price = planPriceOn(state, p.id, today);
-                      const n = usage(p.id);
-                      return (
-                        <td key={w} className="num">
-                          <button
-                            className="grid-cell"
-                            aria-label={`${p.name} ${price === null ? '' : won(price)}`}
-                            onClick={() => setEditing({ plan: p, mode: 'menu' })}
-                          >
-                            <strong>{price === null ? '—' : won(price)}</strong>
-                            <span className="muted small">
-                              {[n > 0 ? `${n}곳` : '', upcoming(p.id).length > 0 ? '변경 예정' : '']
-                                .filter(Boolean)
-                                .join(' · ') || ' '}
-                            </span>
-                          </button>
-                        </td>
-                      );
-                    })}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-          <p className="muted small">가격을 누르면 가격·이름·구성을 바꿀 수 있어요.</p>
+          <Button
+            variant="primary"
+            disabled={!newName.trim() || !newPrice.trim()}
+            onClick={() => void create()}
+          >
+            추가
+          </Button>
+          <Button onClick={onClose}>취소</Button>
         </>
-      )}
-      {grid.length > 0 && <h4>그 밖의 기준 가격</h4>}
-      <table className="list-table plans">
-        <thead>
-          <tr>
-            <th>이름</th>
-            <th className="num">지금 가격</th>
-            <th className="num">선택한 고객</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {others.map((p) => {
-            const price = planPriceOn(state, p.id, today);
-            const next = upcoming(p.id);
-            return (
-              <tr key={p.id}>
-                <td>
-                  <strong>{p.name}</strong>
-                  <span className="muted small"> {kindText(p.kind)}</span>
-                  {next.map((v) => (
-                    <div key={v.id} className="muted small">
-                      {dayLabel(v.effective_from)}부터 {won(v.unit_price)} 예정
-                    </div>
-                  ))}
-                </td>
-                <td className="num">{price === null ? '—' : won(price)}</td>
-                <td className="num">{usage(p.id)}곳</td>
-                <td className="row-actions">
-                  <button onClick={() => setEditing({ plan: p, mode: 'price' })}>
-                    가격 바꾸기
-                  </button>
-                  <button
-                    className="icon-btn"
-                    aria-label={`${p.name} 이름·구성 바꾸기`}
-                    onClick={() => setEditing({ plan: p, mode: 'name' })}
-                  >
-                    <Pencil size={18} aria-hidden />
-                  </button>
-                  <button onClick={() => void archive(p)}>쓰지 않기</button>
-                </td>
-              </tr>
-            );
-          })}
-          {others.length === 0 && (
-            <tr>
-              <td colSpan={4} className="muted empty-row">
-                {plans.length === 0
-                  ? '아직 기준 가격이 없어요. 아래에서 추가해 주세요.'
-                  : '구성이 없는 기준 가격은 아직 없어요.'}
-              </td>
-            </tr>
-          )}
-        </tbody>
-      </table>
-      <h4>새 기준 가격</h4>
-      <p className="muted small">
-        국·반찬·주 횟수는 비워 둘 수 있어요. 비워 두면 이름과 가격만 있는 기준 가격이 돼요.
-      </p>
-      <div className="inline plan-new">
-        <CompositionFields form={form} onChange={setForm} idPrefix="new-plan" />
-        <label>
-          이름
-          <input
+      }
+    >
+      <Field
+        label="구성"
+        hint="국·반찬·주 횟수는 비워 둘 수 있어요. 비워 두면 이름과 가격만 있는 기준 가격이 돼요."
+        group
+      >
+        <div className="flex flex-wrap gap-3">
+          <CompositionFields form={form} onChange={setForm} idPrefix="new-plan" />
+        </div>
+      </Field>
+      <div className="flex flex-wrap gap-4">
+        <Field label="이름" className="min-w-52 flex-1">
+          <Input
             value={newName}
             placeholder="예: 특별 구성"
             onChange={(e) => setTypedName(e.target.value)}
           />
-        </label>
-        <label>
-          1회 가격(원)
-          <input
-            type="number"
-            min={0}
+        </Field>
+        <Field label="1회 가격 (원)" className="w-40">
+          <Input
             inputMode="numeric"
+            className="text-right"
             value={newPrice}
             placeholder={suggestion ? String(suggestion.price) : ''}
-            onChange={(e) => setNewPrice(e.target.value)}
+            onChange={(e) => setNewPrice(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
           />
-        </label>
-        <button disabled={!newName.trim() || !newPrice.trim()} onClick={() => void create()}>
-          <Plus size={18} aria-hidden /> 추가
-        </button>
+        </Field>
       </div>
       {suggestion && newPrice.trim() === '' && (
-        <p className="suggest-line">
-          제안 가격 <strong>{won(suggestion.price)}</strong> — {suggestionReason(suggestion)}{' '}
-          <button className="small-btn" onClick={() => setNewPrice(String(suggestion.price))}>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-zinc-100 px-4 py-3 text-[15px]">
+          <span>
+            제안 가격 <strong>{won(suggestion.price)}</strong>
+            <span className="block text-sm text-zinc-600">{suggestionReason(suggestion)}</span>
+          </span>
+          <Button size="sm" onClick={() => setNewPrice(String(suggestion.price))}>
             이 가격 적용
-          </button>
-        </p>
+          </Button>
+        </div>
       )}
       {!suggestion && !exists && similar.length > 0 && (
-        <p className="muted small">
+        <p className="m-0 text-sm text-zinc-600">
           이 구성은 제안할 가격이 없어요. 참고:{' '}
           {similar.map((p) => `${p.name} ${won(p.unitPrice)}`).join(', ')}
         </p>
       )}
       {exists && (
-        <p className="muted small">
-          같은 구성의 기준 가격이 이미 있어요. 가격표에서 그 가격을 눌러 바꿀 수 있어요.
+        <p className="m-0 text-sm text-zinc-600">
+          같은 구성의 기준 가격이 이미 있어요. 표에서 그 기준 가격의 [변경]을 눌러 주세요.
         </p>
       )}
-      <SidePriceSetting />
-      {archived.length > 0 && (
-        <>
-          <button className="link small" onClick={() => setShowArchived((v) => !v)}>
-            쓰지 않는 기준 가격 {archived.length}개 {showArchived ? '숨기기' : '보기'}
-          </button>
-          {showArchived && (
-            <ul className="timeline">
-              {archived.map((p) => (
-                <li key={p.id}>
-                  <span>{p.name}</span>
-                  <button
-                    className="small-btn"
-                    onClick={() =>
-                      void apply(
-                        [{ type: 'plan.restore', id: p.id }],
-                        `기준 가격 '${p.name}' 다시 쓰기`,
-                      )
-                    }
-                  >
-                    다시 쓰기
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
-      {storeBase !== null && (
-        <p className="muted small">
-          기준 가격을 선택하지 않은 고객은 가게 기본 단가 {won(storeBase)}를 따라요.
-        </p>
-      )}
-      {raising && <PriceRaise onClose={() => setRaising(false)} />}
-      {editing?.mode === 'menu' && (
-        <Modal
-          title={editing.plan.name}
-          onClose={() => setEditing(null)}
-          actions={<button onClick={() => setEditing(null)}>닫기</button>}
-        >
-          <p>
-            지금 1회{' '}
-            <strong>
-              {(() => {
-                const price = planPriceOn(state, editing.plan.id, today);
-                return price === null ? '—' : won(price);
-              })()}
-            </strong>{' '}
-            · 선택한 고객 {usage(editing.plan.id)}곳
-          </p>
-          {upcoming(editing.plan.id).map((v) => (
-            <p key={v.id} className="muted small">
-              {dayLabel(v.effective_from)}부터 {won(v.unit_price)} 예정
-            </p>
-          ))}
-          <div className="row-actions start">
-            <button
-              className="primary"
-              data-autofocus
-              onClick={() => setEditing({ plan: editing.plan, mode: 'price' })}
-            >
-              가격 바꾸기
-            </button>
-            <button onClick={() => setEditing({ plan: editing.plan, mode: 'name' })}>
-              이름·구성 바꾸기
-            </button>
-            <button
-              onClick={() => {
-                const p = editing.plan;
-                setEditing(null);
-                void archive(p);
-              }}
-            >
-              쓰지 않기
-            </button>
-          </div>
-        </Modal>
-      )}
-      {editing?.mode === 'price' && (
-        <PlanPriceDialog plan={editing.plan} onClose={() => setEditing(null)} />
-      )}
-      {editing?.mode === 'name' && (
-        <PlanNameDialog plan={editing.plan} onClose={() => setEditing(null)} />
-      )}
-    </>
+    </Modal>
   );
 }
 
 function PlanPriceDialog({ plan, onClose }: { plan: PricePlanRow; onClose: () => void }) {
   const state = useData();
   const { apply } = useApply();
+  const usage = useUsage();
   const [price, setPrice] = useState('');
   const [from, setFrom] = useState(() => defaultStartDate(state));
   const current = planPriceOn(state, plan.id, from);
@@ -414,33 +468,35 @@ function PlanPriceDialog({ plan, onClose }: { plan: PricePlanRow; onClose: () =>
   };
   return (
     <Modal
-      title={`'${plan.name}' 가격 바꾸기`}
+      title="가격 변경"
+      subtitle={`${plan.name} · 적용 고객 ${usage(plan.id)}곳`}
       onClose={onClose}
       actions={
         <>
-          <button className="primary" disabled={!price.trim()} onClick={() => void submit()}>
+          <Button variant="primary" disabled={!price.trim()} onClick={() => void submit()}>
             미리보기
-          </button>
-          <button onClick={onClose}>취소</button>
+          </Button>
+          <Button onClick={onClose}>취소</Button>
         </>
       }
     >
-      <p>
-        지금 1회 <strong>{current === null ? '—' : won(current)}</strong>
-      </p>
-      <div className="form-grid">
-        <label className="span2">
-          새 1회 가격 (원)
-          <input
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-          />
-        </label>
-      </div>
+      <Field label="새 1회 가격 (원)" className="w-44">
+        <Input
+          inputMode="numeric"
+          className="text-right"
+          data-autofocus
+          value={price}
+          onChange={(e) => setPrice(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
+        />
+      </Field>
       <StartDatePicker value={from} onChange={setFrom} />
+      {price.trim() !== '' && (
+        <ChangeSummary
+          label={`${dayLabel(from, false)}부터 1회 가격`}
+          from={current === null ? '—' : won(current)}
+          to={won(Number(price))}
+        />
+      )}
     </Modal>
   );
 }
@@ -485,29 +541,30 @@ function PlanNameDialog({ plan, onClose }: { plan: PricePlanRow; onClose: () => 
   };
   return (
     <Modal
-      title="기준 가격 이름·구성 바꾸기"
+      title="이름·구성 변경"
+      subtitle={plan.name}
       onClose={onClose}
       actions={
         <>
-          <button className="primary" disabled={!name.trim() || same} onClick={() => void submit()}>
+          <Button variant="primary" disabled={!name.trim() || same} onClick={() => void submit()}>
             저장
-          </button>
-          <button onClick={onClose}>취소</button>
+          </Button>
+          <Button onClick={onClose}>취소</Button>
         </>
       }
     >
-      <div className="inline plan-new">
-        <CompositionFields form={form} onChange={changeForm} idPrefix="edit-plan" />
-      </div>
-      <div className="form-grid">
-        <label className="span2">
-          이름
-          <input value={name} onChange={(e) => setName(e.target.value)} />
-        </label>
-      </div>
-      <p className="muted small">
-        구성은 분류예요. 바꿔도 가격과 이미 선택한 고객의 청구 금액은 달라지지 않아요.
-      </p>
+      <Field
+        label="구성"
+        hint="구성은 분류예요. 바꿔도 가격과 이미 선택한 고객의 청구 금액은 달라지지 않아요."
+        group
+      >
+        <div className="flex flex-wrap gap-3">
+          <CompositionFields form={form} onChange={changeForm} idPrefix="edit-plan" />
+        </div>
+      </Field>
+      <Field label="이름">
+        <Input value={name} onChange={(e) => setName(e.target.value)} />
+      </Field>
     </Modal>
   );
 }
@@ -526,29 +583,31 @@ function SidePriceSetting() {
   const saved = getSetting(state, 'side_price');
   const [value, setValue] = useState(saved);
   return (
-    <div className="inline side-price">
-      <label>
-        반찬 1개 추가 가격(원)
-        <input
-          className="count wide"
-          inputMode="numeric"
-          value={value}
-          onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
-        />
-      </label>
-      <button
-        disabled={value.trim() === '' || value === saved}
-        onClick={() =>
-          void apply(
-            [{ type: 'settings.update', key: 'side_price', value }],
-            `반찬 1개 추가 가격 ${won(Number(value))}`,
-          )
-        }
-      >
-        저장
-      </button>
-      <span className="muted small">
-        가격 제안에 쓰는 값이에요. 가격표에 반찬 수만 다른 가격이 있으면 그 차이를 먼저 써요.
+    <div className="flex flex-col gap-2 p-4">
+      <div className="flex flex-wrap items-end gap-2">
+        <Field label="반찬 1개 가격 (원)" className="w-40">
+          <Input
+            inputMode="numeric"
+            className="text-right"
+            value={value}
+            onChange={(e) => setValue(e.target.value.replace(/[^0-9]/g, '').slice(0, 7))}
+          />
+        </Field>
+        <Button
+          disabled={value.trim() === '' || value === saved}
+          onClick={() =>
+            void apply(
+              [{ type: 'settings.update', key: 'side_price', value }],
+              `반찬 1개 가격 ${won(Number(value))}`,
+            )
+          }
+        >
+          저장
+        </Button>
+      </div>
+      <span className="text-sm text-zinc-600">
+        새 기준 가격의 제안 가격에 쓰는 값이에요. 반찬 수만 다른 기준 가격이 있으면 그 차이를 먼저
+        써요.
       </span>
     </div>
   );
@@ -587,25 +646,24 @@ function CompositionFields({
   idPrefix: string;
 }) {
   const count = (key: 'soup' | 'side' | 'week', label: string) => (
-    <label>
-      {label}
-      <input
+    <Field label={label} className="w-20">
+      <Input
         id={`${idPrefix}-${key}`}
-        className="count"
         inputMode="numeric"
+        className="text-right"
         value={form[key]}
         placeholder="—"
         onChange={(e) =>
           onChange({ ...form, [key]: e.target.value.replace(/[^0-9]/g, '').slice(0, 2) })
         }
       />
-    </label>
+    </Field>
   );
   return (
     <>
-      <label>
-        구분
+      <Field label="구분">
         <select
+          className={SELECT_CLASS}
           value={form.kind}
           onChange={(e) => onChange({ ...form, kind: e.target.value as PlanKind | '' })}
         >
@@ -613,7 +671,7 @@ function CompositionFields({
           <option value="company">회사</option>
           <option value="">구분 없음</option>
         </select>
-      </label>
+      </Field>
       {count('soup', '국')}
       {count('side', '반찬')}
       {count('week', '주 횟수')}
