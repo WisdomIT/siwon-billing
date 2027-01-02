@@ -6,6 +6,13 @@
 import { computeMonth, type DbState } from '@siwon/commands';
 import { dates } from '@siwon/engine';
 import { useState } from 'react';
+import { Button } from '../components/ui/button';
+import { ChangeSummary } from '../components/ui/change-summary';
+import { DataTable, TableScroll, Td, Th } from '../components/ui/data-table';
+import { Field } from '../components/ui/field';
+import { Input } from '../components/ui/input';
+import { Segmented } from '../components/ui/segmented';
+import { cn } from '../lib/cn';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { dayLabel, monthLabel, startOptions, won } from '../lib/format';
@@ -24,6 +31,9 @@ import { Notice } from '../ui/Notice';
 import { StartDatePicker } from '../ui/StartDatePicker';
 
 type FixedChoice = 'all' | 'none' | 'pick';
+
+const SELECT =
+  'h-11 cursor-pointer rounded-lg border border-solid border-zinc-200 bg-white px-3 text-[15px] font-medium text-zinc-950';
 
 /** 그 달 청구 합계 (쓰는 고객 전부). 계산이 안 되는 고객은 뺀다 */
 function monthTotal(state: DbState, month: string): number {
@@ -112,229 +122,238 @@ export function PriceRaise({ onClose }: { onClose: () => void }) {
     if (ok) onClose();
   };
 
-  const table = (list: RaiseRow[], caption: string) => (
-    <table className="list-table raise-table">
-      <thead>
-        <tr>
-          <th>
-            <label className="check">
-              <input
-                type="checkbox"
-                aria-label={`${caption} 모두 선택`}
-                checked={list.every((r) => selected.has(r.key))}
-                onChange={(e) => setAll(list, e.target.checked)}
-              />
-              {caption}
-            </label>
-          </th>
-          <th className="num">지금</th>
-          <th className="num">새 가격</th>
-          <th className="num">차이</th>
-        </tr>
-      </thead>
-      <tbody>
-        {list.map((r) => {
-          const on = selected.has(r.key);
-          const next = editedPrices[r.key] ?? r.suggested;
-          const diff = next - r.current;
-          return (
-            <tr key={r.key} className={on ? '' : 'off'}>
-              <td>
-                <label className="check">
-                  <input type="checkbox" checked={on} onChange={() => toggle(r.key)} />
-                  {r.label}
-                </label>
-                {on && r.scheduled.length > 0 && (
-                  <div className="muted small">
-                    {r.scheduled
-                      .map((d) =>
-                        d === from
-                          ? `${dayLabel(d, false)}에 이미 예정된 가격 변경을 이 가격으로 대체`
-                          : `${dayLabel(d, false)}부터는 이미 예정된 가격 적용`,
-                      )
-                      .join(' · ')}
-                  </div>
-                )}
-              </td>
-              <td className="num">{won(r.current)}</td>
-              <td className="num">
+  const CHECK = 'm-0 size-5 shrink-0 cursor-pointer accent-zinc-950';
+  const shown = [...baseRows, ...shownFixed];
+
+  const section = (list: RaiseRow[], caption: string) => (
+    <>
+      <tr>
+        <Td colSpan={4} className="bg-zinc-50 py-2">
+          <label className="flex cursor-pointer items-center gap-2.5 text-sm font-semibold text-zinc-700">
+            <input
+              type="checkbox"
+              className={CHECK}
+              aria-label={`${caption} 모두 선택`}
+              checked={list.every((r) => selected.has(r.key))}
+              onChange={(e) => setAll(list, e.target.checked)}
+            />
+            {caption} {list.length}개
+          </label>
+        </Td>
+      </tr>
+      {list.map((r) => {
+        const on = selected.has(r.key);
+        const next = editedPrices[r.key] ?? r.suggested;
+        const diff = next - r.current;
+        return (
+          <tr key={r.key} className={on ? '' : 'text-zinc-500'}>
+            <Td>
+              <label className="flex cursor-pointer items-center gap-2.5 font-semibold">
                 <input
-                  className="price-edit"
-                  inputMode="numeric"
-                  disabled={!on || !rule}
-                  aria-label={`${r.label} 새 가격`}
-                  value={edited[r.key] ?? (rule ? String(r.suggested) : '')}
-                  onChange={(e) =>
-                    setEdited((m) => ({
-                      ...m,
-                      [r.key]: e.target.value.replace(/[^0-9]/g, '').slice(0, 7),
-                    }))
-                  }
+                  type="checkbox"
+                  className={CHECK}
+                  checked={on}
+                  onChange={() => toggle(r.key)}
                 />
-              </td>
-              <td className="num">
-                {!on || !rule
-                  ? '—'
-                  : diff === 0
-                    ? '변동 없음'
-                    : `${diff > 0 ? '+' : '−'}${won(Math.abs(diff))}`}
-              </td>
-            </tr>
-          );
-        })}
-      </tbody>
-    </table>
+                {r.label}
+              </label>
+              {on && r.scheduled.length > 0 && (
+                <div className="pl-7.5 text-[13px] text-zinc-600">
+                  {r.scheduled
+                    .map((d) =>
+                      d === from
+                        ? `${dayLabel(d, false)}에 이미 예정된 가격 변경을 이 가격으로 대체`
+                        : `${dayLabel(d, false)}부터는 이미 예정된 가격 적용`,
+                    )
+                    .join(' · ')}
+                </div>
+              )}
+            </Td>
+            <Td className="text-right whitespace-nowrap">{won(r.current)}</Td>
+            <Td className="text-right">
+              <Input
+                inputMode="numeric"
+                className="ml-auto h-9 w-24 px-2 text-right text-[15px]"
+                disabled={!on || !rule}
+                aria-label={`${r.label} 새 가격`}
+                value={edited[r.key] ?? (rule ? String(r.suggested) : '')}
+                onChange={(e) =>
+                  setEdited((m) => ({
+                    ...m,
+                    [r.key]: e.target.value.replace(/[^0-9]/g, '').slice(0, 7),
+                  }))
+                }
+              />
+            </Td>
+            <Td className="text-right whitespace-nowrap">
+              {!on || !rule
+                ? '—'
+                : diff === 0
+                  ? '변동 없음'
+                  : `${diff > 0 ? '+' : '−'}${won(Math.abs(diff))}`}
+            </Td>
+          </tr>
+        );
+      })}
+    </>
   );
 
   return (
     <Modal
       title="가격 한꺼번에 올리기"
+      subtitle={`기준 가격 ${baseRows.length}개${fixedRows.length > 0 ? ` · 가격을 따로 정한 고객 ${fixedRows.length}곳` : ''}`}
       onClose={onClose}
       wide
       actions={
         <>
-          <button className="primary" disabled={!ready} onClick={() => void submit()}>
+          <Button variant="primary" disabled={!ready} onClick={() => void submit()}>
             미리보기
-          </button>
-          <button onClick={onClose}>취소</button>
+          </Button>
+          <Button onClick={onClose}>취소</Button>
         </>
       }
     >
-      <fieldset className="choices">
-        <legend>인상 방식</legend>
-        <label className="choice">
-          <input
-            type="radio"
-            name="raise-kind"
-            checked={kind === 'amount'}
-            onChange={() => {
-              setKind('amount');
+      <div className="flex flex-wrap items-start gap-x-5 gap-y-4">
+        <Field label="인상 방식" group>
+          <Segmented
+            label="인상 방식"
+            value={kind}
+            onChange={(k) => {
+              setKind(k);
               setEdited({});
             }}
+            options={[
+              { value: 'amount', label: '정액' },
+              { value: 'percent', label: '비율' },
+            ]}
           />
-          정액
-          <input
-            className="price-edit"
-            inputMode="numeric"
-            data-autofocus
-            disabled={kind !== 'amount'}
-            aria-label="인상 금액(원)"
-            placeholder="예: 500"
-            value={amount}
-            onChange={(e) => {
-              setAmount(e.target.value.replace(/[^0-9]/g, '').slice(0, 6));
-              setEdited({});
-            }}
-          />
-          원씩
-        </label>
-        <label className="choice">
-          <input
-            type="radio"
-            name="raise-kind"
-            checked={kind === 'percent'}
-            onChange={() => {
-              setKind('percent');
-              setEdited({});
-            }}
-          />
-          비율
-          <input
-            className="price-edit"
-            inputMode="decimal"
-            disabled={kind !== 'percent'}
-            aria-label="인상 비율(%)"
-            placeholder="예: 5"
-            value={percent}
-            onChange={(e) => {
-              setPercent(e.target.value.replace(/[^0-9.]/g, '').slice(0, 6));
-              setEdited({});
-            }}
-          />
-          %
-        </label>
-      </fieldset>
-      {kind === 'percent' && (
-        <div className="inline raise-round">
-          <label>
-            정리 단위
-            <select
-              value={unit}
+        </Field>
+        {kind === 'amount' ? (
+          <Field label="인상 금액 (원)" className="w-36">
+            <Input
+              inputMode="numeric"
+              className="text-right"
+              data-autofocus
+              placeholder="예: 500"
+              value={amount}
               onChange={(e) => {
-                setUnit(Number(e.target.value) as RoundUnit);
+                setAmount(e.target.value.replace(/[^0-9]/g, '').slice(0, 6));
                 setEdited({});
               }}
-            >
-              <option value={100}>100원</option>
-              <option value={500}>500원</option>
-              <option value={1000}>1,000원</option>
-            </select>
-          </label>
-          <label>
-            정리 방식
-            <select
-              value={rounding}
-              onChange={(e) => {
-                setRounding(e.target.value as 'ceil' | 'round');
-                setEdited({});
-              }}
-            >
-              <option value="ceil">올림</option>
-              <option value="round">반올림</option>
-            </select>
-          </label>
-        </div>
-      )}
-
-      <StartDatePicker value={from} onChange={setFrom} label="언제부터 인상하나요?" />
-
-      {fixedRows.length > 0 && (
-        <fieldset className="choices ask-box">
-          <legend>가격을 따로 정한 고객이 {fixedRows.length}곳 있어요. 함께 인상할까요?</legend>
-          {(
-            [
-              ['all', '함께 인상'],
-              ['none', '그대로 유지'],
-              ['pick', '선택해서 인상'],
-            ] as const
-          ).map(([value, label]) => (
-            <label key={value} className="choice">
-              <input
-                type="radio"
-                name="raise-fixed"
-                checked={fixedChoice === value}
-                onChange={() => {
-                  setFixedChoice(value);
-                  // 선택해서 인상: 모두 뺀 상태에서 시작. 함께 인상: 모두 선택
-                  setAll(fixedRows, value !== 'pick');
+            />
+          </Field>
+        ) : (
+          <>
+            <Field label="인상 비율 (%)" className="w-32">
+              <Input
+                inputMode="decimal"
+                className="text-right"
+                placeholder="예: 5"
+                value={percent}
+                onChange={(e) => {
+                  setPercent(e.target.value.replace(/[^0-9.]/g, '').slice(0, 6));
+                  setEdited({});
                 }}
               />
-              {label}
-            </label>
-          ))}
-        </fieldset>
+            </Field>
+            <Field label="정리 단위">
+              <select
+                className={SELECT}
+                value={unit}
+                onChange={(e) => {
+                  setUnit(Number(e.target.value) as RoundUnit);
+                  setEdited({});
+                }}
+              >
+                <option value={100}>100원</option>
+                <option value={500}>500원</option>
+                <option value={1000}>1,000원</option>
+              </select>
+            </Field>
+            <Field label="정리 방식">
+              <select
+                className={SELECT}
+                value={rounding}
+                onChange={(e) => {
+                  setRounding(e.target.value as 'ceil' | 'round');
+                  setEdited({});
+                }}
+              >
+                <option value="ceil">올림</option>
+                <option value="round">반올림</option>
+              </select>
+            </Field>
+          </>
+        )}
+      </div>
+
+      <StartDatePicker value={from} onChange={setFrom} label="언제부터 인상하나요?" row />
+
+      {fixedRows.length > 0 && (
+        <Field label={`가격을 따로 정한 고객 ${fixedRows.length}곳`} group>
+          <Segmented<FixedChoice | ''>
+            label="가격을 따로 정한 고객"
+            className="self-start"
+            value={fixedChoice ?? ''}
+            onChange={(value) => {
+              if (value === '') return;
+              setFixedChoice(value);
+              // 선택해서 인상: 모두 뺀 상태에서 시작. 함께 인상: 모두 선택
+              setAll(fixedRows, value !== 'pick');
+            }}
+            options={[
+              { value: 'all', label: '함께 인상' },
+              { value: 'none', label: '그대로 유지' },
+              { value: 'pick', label: '선택해서 인상' },
+            ]}
+          />
+        </Field>
       )}
 
-      {table(baseRows, '기준 가격')}
-      {shownFixed.length > 0 && table(shownFixed, '가격을 따로 정한 고객')}
+      <div className="overflow-hidden rounded-lg border border-zinc-200">
+        <TableScroll className="max-h-[296px]">
+          <DataTable className="min-w-[520px]">
+            <thead>
+              <tr>
+                <Th>가격</Th>
+                <Th className="text-right">지금</Th>
+                <Th className="text-right">새 가격</Th>
+                <Th className="text-right">차이</Th>
+              </tr>
+            </thead>
+            <tbody>
+              {section(baseRows, '기준 가격')}
+              {shownFixed.length > 0 && section(shownFixed, '가격을 따로 정한 고객')}
+            </tbody>
+          </DataTable>
+        </TableScroll>
+        <p className="m-0 border-t border-zinc-200 px-3 py-2 text-sm text-zinc-600">
+          {shown.length}개 중 {shown.filter((r) => selected.has(r.key)).length}개 선택
+        </p>
+      </div>
 
-      {!rule && <p className="muted">인상 금액이나 비율을 입력해 주세요.</p>}
+      {!rule && (
+        <p className="m-0 text-[15px] text-zinc-600">인상 금액이나 비율을 입력해 주세요.</p>
+      )}
       {rule && !fixedAnswered && (
         <Notice>가격을 따로 정한 고객을 함께 인상할지 선택해 주세요.</Notice>
       )}
       {rule && fixedAnswered && commands.length === 0 && (
-        <p className="muted">바뀌는 가격이 없어요.</p>
+        <p className="m-0 text-[15px] text-zinc-600">바뀌는 가격이 없어요.</p>
       )}
-      {previewed && 'message' in previewed && <p className="error">{previewed.message}</p>}
-      {ready && after && (
-        <p className="raise-summary">
-          {dayLabel(from)}부터 가격 {commands.length}개 변경 · 고객{' '}
-          <strong>{affectedCustomers(state, selected, from)}곳</strong>에 적용 · {monthLabel(month)}{' '}
-          청구 합계 {won(monthTotal(state, month))} →{' '}
-          <strong>{won(monthTotal(after, month))}</strong>
+      {previewed && 'message' in previewed && (
+        <p className={cn('m-0 text-[15px] font-medium text-alert')} role="alert">
+          {previewed.message}
         </p>
       )}
-      <p className="muted small">
+      {ready && after && (
+        <ChangeSummary
+          label={`가격 ${commands.length}개 변경 · 고객 ${affectedCustomers(state, selected, from)}곳 · ${monthLabel(month)} 청구 합계`}
+          from={won(monthTotal(state, month))}
+          to={won(monthTotal(after, month))}
+        />
+      )}
+      <p className="m-0 text-sm text-zinc-600">
         시작일 전의 배달과 이미 발행한 영수증은 바뀌지 않아요. 적용한 뒤 [실행 취소] 한 번으로 모두
         되돌릴 수 있어요.
       </p>

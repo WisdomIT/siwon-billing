@@ -18,10 +18,12 @@ interface Props {
   onChange: (date: string) => void;
   /** 묶음 위에 보일 질문. 빈 글자면 보이지 않는다 */
   label?: string;
+  /** 선택지를 옆으로 나란히 (좁은 창에서 세로 공간을 줄일 때) */
+  row?: boolean;
 }
 
 /** "언제부터?" 오늘 / 내일 / 다음 주 월요일 / 다음 달 1일 / 날짜 직접 선택 */
-export function StartDatePicker({ value, onChange, label = '언제부터 바뀌나요?' }: Props) {
+export function StartDatePicker({ value, onChange, label = '언제부터 바뀌나요?', row }: Props) {
   const name = useId();
   const { today } = localClock();
   const options = startOptions(today);
@@ -35,6 +37,7 @@ export function StartDatePicker({ value, onChange, label = '언제부터 바뀌�
       <ChoiceList<StartKey>
         label={label || '시작 날짜'}
         name={name}
+        {...(row && { row })}
         value={selected}
         onChange={(key) => {
           const o = options.find((x) => x.key === key);

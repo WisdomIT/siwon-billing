@@ -113,8 +113,7 @@ function Shell() {
   // 아무것도 한 적이 없으면 처음 설정부터 (기준 가격은 가격표가 처음부터 들어 있다)
   if (state.command_log.length === 0) {
     return (
-      <main className="center">
-        <h1>시원국반찬 빌링</h1>
+      <main>
         <Setup />
       </main>
     );
