@@ -2,6 +2,8 @@
  * 모든 화면이 쓰는 '적용' 흐름: 준비(미리보기) → 필요하면 확인 창 → 저장 → 알림(+실행 취소).
  * 실행 취소·다시 하기, Ctrl+Z / Ctrl+Shift+Z(Ctrl+Y)도 여기서 처리한다.
  */
+import { Button } from '../components/ui/button';
+import { cn } from '../lib/cn';
 import { CommandError, redoTarget, undoTarget, type Command, type Prepared } from '@siwon/commands';
 import {
   createContext,
@@ -226,10 +228,19 @@ export function ApplyProvider({ children }: { children: ReactNode }) {
         <ConfirmDialog pending={pending} onOk={() => close(true)} onCancel={() => close(false)} />
       )}
       {toast && (
-        <div className={`toast ${toast.kind}`} role="status" key={toast.id}>
+        <div
+          className={cn(
+            'fixed bottom-6 left-1/2 z-[60] flex max-w-[92vw] -translate-x-1/2 items-center gap-3 rounded-xl py-2 pr-2 pl-5 text-[15px] text-zinc-50 shadow-lg',
+            toast.kind === 'error' ? 'bg-alert' : 'bg-zinc-900',
+          )}
+          role="status"
+          key={toast.id}
+        >
           <span>{toast.text}</span>
           {toast.undo && (
             <button
+              type="button"
+              className="h-9 cursor-pointer rounded-md border border-solid border-zinc-600 bg-transparent px-3 text-sm font-semibold whitespace-nowrap text-zinc-50 hover:not-disabled:bg-zinc-700"
               onClick={() => {
                 setToast(null);
                 void undo();
@@ -238,7 +249,12 @@ export function ApplyProvider({ children }: { children: ReactNode }) {
               실행 취소
             </button>
           )}
-          <button className="toast-close" aria-label="닫기" onClick={() => setToast(null)}>
+          <button
+            type="button"
+            className="grid size-9 cursor-pointer place-items-center rounded-md border-0 bg-transparent p-0 text-zinc-300 hover:not-disabled:bg-zinc-700"
+            aria-label="닫기"
+            onClick={() => setToast(null)}
+          >
             <X size={18} aria-hidden />
           </button>
         </div>
@@ -265,24 +281,24 @@ function ConfirmDialog({
       onClose={onCancel}
       actions={
         <>
-          <button className="primary" onClick={onOk} data-autofocus>
+          <Button variant="primary" onClick={onOk} data-autofocus>
             {pending.verb}
-          </button>
-          <button onClick={onCancel}>취소</button>
+          </Button>
+          <Button onClick={onCancel}>취소</Button>
         </>
       }
     >
       {lines.length > 0 ? (
         <>
-          <p>이렇게 바뀝니다.</p>
-          <ul className="impact-list">
+          <p className="m-0">이렇게 바뀝니다.</p>
+          <ul className="m-0 max-h-60 list-disc overflow-y-auto pl-5">
             {lines.map((l) => (
               <li key={`${l.customerId}-${l.month}`}>{l.text}</li>
             ))}
           </ul>
         </>
       ) : (
-        <p>배달 내역과 금액은 바뀌지 않아요.</p>
+        <p className="m-0">배달 내역과 금액은 바뀌지 않아요.</p>
       )}
       {prepared.requires.retroactive && (
         <Notice>

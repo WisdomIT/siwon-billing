@@ -1,6 +1,7 @@
 /**
- * 인분 적기 창: 그날 인분을 받아 적어야 하는 곳을 한 줄씩. 숫자 → Enter로 다음 줄.
- * 비워 둔 줄은 그대로 '안 적음'으로 남는다. 주문이 없던 곳은 0을 적는다.
+ * 인원 입력 창: 그날 인원을 입력해야 하는 곳을 한 줄씩. 숫자 → Enter로 다음 줄.
+ * 비워 둔 줄은 그대로 '미입력'으로 남는다. 주문이 없던 곳은 0을 입력한다.
+ * 여러 날이 밀려 있으면 오래된 날부터 차례로 넘어간다.
  */
 import type { Command } from '@siwon/commands';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -8,9 +9,13 @@ import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { entryCommand, missingEntries, orderSlotsOn } from '../lib/daily';
 import { dayLabel, shortDay } from '../lib/format';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { DataTable, TableScroll, Td, Th } from '../components/ui/data-table';
+import { cn } from '../lib/cn';
 import { useApply } from './apply';
 import { DateField } from './DateField';
-import { Modal } from './Modal';
+import { Modal, ModalFooter } from './Modal';
 
 interface Props {
   initialDate: string;
@@ -36,21 +41,31 @@ export function OrderDialog({ initialDate, onClose }: Props) {
   const hidden = past.length - Math.min(past.length, MAX);
 
   return (
-    <Modal title="인원 입력" onClose={onClose} wide>
-      <div className="order-dates" role="group" aria-label="입력할 날짜">
+    <Modal title="인원 입력" subtitle={dayLabel(date)} onClose={onClose} wide>
+      <div className="flex flex-wrap items-center gap-2" role="group" aria-label="입력할 날짜">
         {shown.map(([d, n]) => (
           <button
             key={d}
-            className={['chip', d === date ? 'on' : '', n > 0 ? 'miss' : ''].join(' ')}
+            type="button"
+            className={cn(
+              'inline-flex h-10 cursor-pointer items-center gap-2 rounded-full border px-4 text-[15px] font-medium whitespace-nowrap',
+              d === date
+                ? 'border-zinc-950 bg-zinc-950 text-zinc-50 hover:bg-zinc-950'
+                : 'border-zinc-200 bg-white text-zinc-950 hover:bg-zinc-100',
+            )}
             aria-pressed={d === date}
             onClick={() => setDate(d)}
           >
             {d === today ? '오늘' : shortDay(d)}
-            {n > 0 ? ` · ${n}곳` : ''}
+            {n > 0 && (
+              <span className={d === date ? 'text-zinc-300' : 'font-semibold text-alert'}>
+                {n}곳
+              </span>
+            )}
           </button>
         ))}
-        <DateField value={date} onChange={setDate} max={today} label="다른 날짜 고르기" />
-        {hidden > 0 && <span className="muted small">미입력 {hidden}일 더 있음</span>}
+        <DateField value={date} onChange={setDate} max={today} label="다른 날짜 선택" />
+        {hidden > 0 && <span className="text-sm text-zinc-600">미입력 {hidden}일 더 있음</span>}
       </div>
       <OrderForm
         key={date}
@@ -116,92 +131,106 @@ function OrderForm({
   if (slots.length === 0) {
     return (
       <>
-        <p className="muted">{dayLabel(date)}에는 인원을 입력할 곳이 없어요.</p>
-        <div className="actions">
-          <button onClick={onClose}>닫기</button>
-        </div>
+        <p className="m-0 text-zinc-600">{dayLabel(date)}에는 인원을 입력할 곳이 없어요.</p>
+        <ModalFooter>
+          <Button onClick={onClose}>닫기</Button>
+        </ModalFooter>
       </>
     );
   }
 
   return (
     <>
-      <p className="muted">
-        {dayLabel(date)} · 주문 인원을 입력하고 Enter를 누르면 다음 줄로 이동해요. 주문이 없던 곳은
-        0을 입력해 주세요.
+      <p className="m-0 text-[15px] text-zinc-600">
+        주문 인원을 입력하고 Enter를 누르면 다음 줄로 이동해요. 주문이 없던 곳은 0을 입력해 주세요.
       </p>
-      <table className="order-table">
-        <thead>
-          <tr>
-            <th>고객</th>
-            <th className="num">이전 인원</th>
-            <th className="num">주문 인원</th>
-            <th />
-          </tr>
-        </thead>
-        <tbody>
-          {slots.map((s, i) => {
-            const id = s.customer.id;
-            const ref = s.last ?? s.usualQuantity;
-            return (
-              <tr key={id} className={(values[id] ?? '') === '' ? 'todo-row' : ''}>
-                <th scope="row">{s.customer.name}</th>
-                <td className="num muted">
-                  {s.last === null ? `기본 ${s.usualQuantity}` : s.last}명
-                </td>
-                <td className="num">
-                  <input
-                    ref={(el) => {
-                      if (el) inputs.current.set(i, el);
-                      else inputs.current.delete(i);
-                    }}
-                    {...(i === 0 && { 'data-autofocus': true })}
-                    inputMode="numeric"
-                    value={values[id] ?? ''}
-                    placeholder="미입력"
-                    aria-label={`${s.customer.name} 주문 인원`}
-                    onChange={(e) =>
-                      setValues((v) => ({
-                        ...v,
-                        [id]: e.target.value.replace(/[^0-9]/g, '').slice(0, 5),
-                      }))
-                    }
-                    onKeyDown={(e) => {
-                      if (e.key !== 'Enter') return;
-                      e.preventDefault();
-                      const next = inputs.current.get(i + 1);
-                      if (next) {
-                        next.focus();
-                        next.select();
-                      } else saveRef.current?.focus();
-                    }}
-                  />
-                </td>
-                <td>
-                  <button
-                    onClick={() => setValues((v) => ({ ...v, [id]: String(ref) }))}
-                    title={`${ref}명 입력`}
-                  >
-                    {s.last === null ? '기본 인원 적용' : '이전 인원 적용'}
-                  </button>
-                </td>
-              </tr>
-            );
-          })}
-        </tbody>
-      </table>
-      <div className="actions">
-        <button
-          className="primary"
+      <TableScroll maxHeight={380} className="rounded-lg border border-zinc-200">
+        <DataTable>
+          <thead>
+            <tr>
+              <Th className="w-[34%]">고객</Th>
+              <Th className="w-[20%] text-right">이전 인원</Th>
+              <Th className="w-[22%] text-right">주문 인원</Th>
+              <Th className="w-[24%]" aria-label="빠른 입력" />
+            </tr>
+          </thead>
+          <tbody>
+            {slots.map((s, i) => {
+              const id = s.customer.id;
+              const ref = s.last ?? s.usualQuantity;
+              const empty = (values[id] ?? '') === '';
+              return (
+                <tr key={id}>
+                  <Td className="font-semibold">
+                    <span className="inline-flex flex-wrap items-center gap-2">
+                      {s.customer.name}
+                      {empty && <Badge alert>미입력</Badge>}
+                    </span>
+                  </Td>
+                  <Td className="text-right text-zinc-600">
+                    {s.last === null ? `기본 ${s.usualQuantity}` : s.last}명
+                  </Td>
+                  <Td className="text-right">
+                    <input
+                      ref={(el) => {
+                        if (el) inputs.current.set(i, el);
+                        else inputs.current.delete(i);
+                      }}
+                      {...(i === 0 && { 'data-autofocus': true })}
+                      className={cn(
+                        'h-11 w-24 rounded-lg border border-solid bg-white px-3 text-right text-lg font-semibold focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-zinc-950',
+                        empty ? 'border-alert' : 'border-zinc-200',
+                      )}
+                      inputMode="numeric"
+                      value={values[id] ?? ''}
+                      placeholder="미입력"
+                      aria-label={`${s.customer.name} 주문 인원`}
+                      onChange={(e) =>
+                        setValues((v) => ({
+                          ...v,
+                          [id]: e.target.value.replace(/[^0-9]/g, '').slice(0, 5),
+                        }))
+                      }
+                      onKeyDown={(e) => {
+                        if (e.key !== 'Enter') return;
+                        e.preventDefault();
+                        const next = inputs.current.get(i + 1);
+                        if (next) {
+                          next.focus();
+                          next.select();
+                        } else saveRef.current?.focus();
+                      }}
+                    />
+                  </Td>
+                  <Td className="text-right">
+                    <Button
+                      size="sm"
+                      onClick={() => setValues((v) => ({ ...v, [id]: String(ref) }))}
+                      title={`${ref}명 입력`}
+                    >
+                      {s.last === null ? '기본 인원 적용' : '이전 인원 적용'}
+                    </Button>
+                  </Td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </DataTable>
+      </TableScroll>
+      <ModalFooter>
+        <Button
+          variant="primary"
           ref={saveRef}
           disabled={changed.length === 0}
           onClick={() => void save()}
         >
           {changed.length > 0 ? `${changed.length}곳 적용` : '적용'}
-        </button>
-        <button onClick={onClose}>닫기</button>
-        {left > 0 && <span className="muted small">미입력 {left}곳</span>}
-      </div>
+        </Button>
+        <Button onClick={onClose}>닫기</Button>
+        <span className="mr-auto text-sm text-zinc-600">
+          {slots.length}곳 중 {slots.length - left}곳 입력{left > 0 ? ` · 미입력 ${left}곳` : ''}
+        </span>
+      </ModalFooter>
     </>
   );
 }

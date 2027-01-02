@@ -405,6 +405,16 @@ textarea {
 .month-table tfoot td {
   background: var(--surface-2);
   padding: 10px;
+  /* 고객이 많아도 합계 줄은 표 아래에 붙어 있다 */
+  position: sticky;
+  bottom: 0;
+  z-index: 2;
+  border-top: 1px solid var(--line);
+}
+
+.month-table tfoot .name-col,
+.month-table tfoot .total-col {
+  z-index: 3;
 }
 
 .legend {
@@ -413,7 +423,7 @@ textarea {
   gap: 16px;
   list-style: none;
   padding: 0;
-  margin: 16px 0 0;
+  margin: 0;
   font-size: 0.9rem;
   align-items: center;
 }
@@ -452,35 +462,8 @@ textarea {
 }
 
 /* ── 창(대화상자) ── */
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgb(0 0 0 / 0.35);
-  display: grid;
-  place-items: center;
-  z-index: 50;
-}
 
-.dialog {
-  background: #fff;
-  border-radius: 14px;
-  padding: 26px 28px;
-  width: min(520px, 94vw);
-  max-height: 92vh;
-  overflow-y: auto;
-  box-shadow: 0 8px 32px rgb(0 0 0 / 0.12);
-}
-
-.dialog.wide {
-  width: min(720px, 94vw);
-}
-
-.dialog h2 {
-  margin-top: 0;
-  font-size: 1.3rem;
-}
-
-.dialog .notes {
+.notes {
   white-space: pre-wrap;
 }
 
@@ -712,41 +695,6 @@ fieldset.choices legend {
 }
 
 /* ── 알림 ── */
-.toast {
-  position: fixed;
-  left: 50%;
-  bottom: 24px;
-  transform: translateX(-50%);
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  padding: 10px 12px 10px 18px;
-  border-radius: 12px;
-  background: var(--ink);
-  color: #fff;
-  box-shadow: 0 4px 16px rgb(0 0 0 / 0.12);
-  z-index: 60;
-  max-width: 90vw;
-}
-
-.toast.error {
-  background: #8a1c1c;
-}
-
-.toast button {
-  background: transparent;
-  color: #fff;
-  border-color: rgb(255 255 255 / 0.5);
-  padding: 6px 12px;
-}
-
-.toast button:hover:not(:disabled) {
-  background: rgb(255 255 255 / 0.12);
-}
-
-.toast .toast-close {
-  border: 0;
-}
 
 .setup {
   margin-top: 24px;
@@ -765,10 +713,6 @@ button.icon-btn {
   align-items: center;
   gap: 12px;
   margin-bottom: 14px;
-}
-
-.push-right {
-  margin-left: auto;
 }
 
 .search {
@@ -896,11 +840,6 @@ button.icon-btn {
   padding: 28px 0;
 }
 
-/* ── 월 표 범례: 가로 스크롤 영역 밖 ── */
-.month-view .legend {
-  margin-top: 14px;
-}
-
 /* ── 첫 실행 기준 가격 줄 ── */
 .plan-rows {
   display: flex;
@@ -982,53 +921,6 @@ button.icon-btn {
 }
 
 /* ── 가게 일정: 집마다 다르게 ── */
-.sd-list {
-  list-style: none;
-  padding: 0;
-  margin: 12px 0;
-  max-height: 340px;
-  overflow-y: auto;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
-
-.sd-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  padding: 10px 12px;
-  border-bottom: 1px solid var(--gray);
-}
-
-.sd-row:last-child {
-  border-bottom: 0;
-}
-
-.sd-row.changed {
-  background: var(--yellow);
-}
-
-.sd-who {
-  display: flex;
-  flex-direction: column;
-  min-width: 120px;
-}
-
-.sd-choices button {
-  padding: 7px 10px;
-  font-size: 0.92rem;
-}
-
-.sd-row .date-field {
-  padding: 7px 10px;
-  font-size: 0.92rem;
-}
-
-.warn-text {
-  color: #8a4b00;
-  flex-basis: 100%;
-}
 
 .impact-list.scroll {
   max-height: 160px;
@@ -1043,18 +935,6 @@ button.icon-btn {
 .segmented.big button {
   padding: 12px 22px;
   font-size: 1.05rem;
-}
-
-.all-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px 12px;
-  margin: 10px 0 4px;
-  padding: 10px 12px;
-  background: var(--brand-soft);
-  border: 1px solid #f3cfc6;
-  border-radius: 10px;
 }
 
 /* ── 마감 ───────────────────────────── */
@@ -1399,70 +1279,7 @@ button.icon-btn {
   white-space: nowrap;
 }
 
-.filter-missing.on {
-  background: var(--red);
-  border-color: var(--red);
-  color: #fff;
-  font-weight: 600;
-}
-
-.filter-missing.on:hover:not(:disabled) {
-  background: var(--red);
-}
-
 /* 오늘 주문 적기 창 */
-.order-dates {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 8px 0 16px;
-}
-
-.order-dates .chip {
-  padding: 8px 12px;
-  border-radius: 999px;
-}
-
-.order-dates .chip.on {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: #fff;
-  font-weight: 600;
-}
-
-.order-dates .chip.miss:not(.on) {
-  border-color: var(--red);
-  color: var(--red);
-}
-
-.order-table {
-  width: 100%;
-  border-collapse: collapse;
-}
-
-.order-table th,
-.order-table td {
-  padding: 8px 6px;
-  border-bottom: 1px solid var(--line);
-  text-align: left;
-}
-
-.order-table .num {
-  text-align: right;
-  white-space: nowrap;
-}
-
-.order-table input {
-  width: 96px;
-  font-size: 1.15rem;
-  font-weight: 600;
-  text-align: right;
-}
-
-.order-table tr.todo-row th {
-  color: var(--red);
-}
 
 /* 기준 가격: 가정 가격표와 새 기준 가격 입력 (#22) */
 .list-table.plan-grid {

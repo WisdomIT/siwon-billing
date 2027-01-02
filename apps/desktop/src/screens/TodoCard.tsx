@@ -1,5 +1,9 @@
-/** 월 표 위 [확인 필요]: 인원 미입력, 미수금, 공휴일 "쉬나요?", 확인할 칸. 없으면 한 줄만 보인다 */
-import type { YM } from '@siwon/engine';
+/**
+ * 월 표 위 [확인 필요]: 인원 미입력, 지난달 마감 전 (#31 결정).
+ * 공휴일 "쉬나요?"와 확인할 칸은 여기서만 알 수 있어서 함께 둔다. 미수금은 수금 화면에서 본다.
+ * 없으면 한 줄만 보인다.
+ */
+import { dates, type YM } from '@siwon/engine';
 import { CircleAlert, CircleCheck } from 'lucide-react';
 import { useMemo, type ReactNode } from 'react';
 import { Badge } from '../components/ui/badge';
@@ -7,15 +11,16 @@ import { Button } from '../components/ui/button';
 import { Card, CardHeader } from '../components/ui/card';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
+import { closingRows, summarize } from '../lib/closing';
 import { missingEntries } from '../lib/daily';
-import { dayLabel, shortDay, won } from '../lib/format';
-import { receivables, summarizeReceivables } from '../lib/receivables';
+import { addMonths, dayLabel, monthLabel, shortDay } from '../lib/format';
 import { holidaySuggestions, monthWarnings } from '../lib/suggest';
 
 interface Props {
   month: YM;
   onOpenStoreDay: (date: string, mode?: 'closed' | 'normal') => void;
-  onOpenPayments: () => void;
+  /** 그 달의 마감 화면으로 간다 */
+  onOpenClosing: (month: YM) => void;
   /** 인원 입력 창을 그 날짜로 연다 */
   onOpenOrders: (date: string) => void;
 }
@@ -47,7 +52,7 @@ function Row({
   );
 }
 
-export function TodoCard({ month, onOpenStoreDay, onOpenPayments, onOpenOrders }: Props) {
+export function TodoCard({ month, onOpenStoreDay, onOpenClosing, onOpenOrders }: Props) {
   const state = useData();
   const today = localClock().today;
   const suggestions = useMemo(() => holidaySuggestions(state, month), [state, month]);
@@ -56,12 +61,17 @@ export function TodoCard({ month, onOpenStoreDay, onOpenPayments, onOpenOrders }
   const dueToday = missing.filter((m) => m.date === today);
   const overdue = missing.filter((m) => m.date < today);
   const overdueDays = new Set(overdue.map((m) => m.date)).size;
-  const owed = useMemo(() => summarizeReceivables(receivables(state, today)), [state, today]);
+  // 지난달에 아직 발행하지 않은 영수증 (발행할 수 있는 곳 + 인원 미입력으로 막힌 곳)
+  const lastMonth = addMonths(dates.monthOf(today), -1);
+  const unissued = useMemo(() => {
+    const sum = summarize(closingRows(state, lastMonth, localClock()));
+    return sum.ready.length + sum.blocked.length;
+  }, [state, lastMonth]);
 
   const count =
     (dueToday.length > 0 ? 1 : 0) +
     (overdue.length > 0 ? 1 : 0) +
-    (owed.unpaidCount > 0 ? 1 : 0) +
+    (unissued > 0 ? 1 : 0) +
     suggestions.length +
     warnings.length;
 
@@ -110,11 +120,11 @@ export function TodoCard({ month, onOpenStoreDay, onOpenPayments, onOpenOrders }
             }
           />
         )}
-        {owed.unpaidCount > 0 && (
+        {unissued > 0 && (
           <Row
-            title={`미수금 ${owed.unpaidCount}곳`}
-            sub={`합계 ${won(owed.unpaidTotal)}`}
-            action={<Button onClick={onOpenPayments}>수금으로 이동</Button>}
+            title={`${monthLabel(lastMonth)} 마감 전`}
+            sub={`영수증 ${unissued}곳 발행 전`}
+            action={<Button onClick={() => onOpenClosing(lastMonth)}>마감으로 이동</Button>}
           />
         )}
         {suggestions.map((s) => (
