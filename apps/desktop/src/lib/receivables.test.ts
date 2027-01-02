@@ -1,6 +1,12 @@
 import { emptyState, prepareBatch, type Command, type DbState } from '@siwon/commands';
 import { describe, expect, it } from 'vitest';
-import { receivables, sortByOwed, summarizeReceivables } from './receivables';
+import {
+  monthReceivables,
+  receivables,
+  sortByOwed,
+  summarizeMonth,
+  summarizeReceivables,
+} from './receivables';
 
 let n = 0;
 function run(state: DbState, commands: Command[], today = '2026-12-31'): DbState {
@@ -78,5 +84,46 @@ describe('수금 정리', () => {
     const rows = receivables(s, '2026-12-31');
     expect(rows[0]?.balance.balance).toBe(-50_000);
     expect(summarizeReceivables(rows).prepaidCount).toBe(1);
+  });
+
+  it('달별 표: 그 달 영수증과 이전 달 미수금을 나눠 보여 준다', () => {
+    let s = base();
+    s = run(s, [
+      { type: 'invoice.issue', customerId: 1, month: '2026-11' },
+      { type: 'invoice.issue', customerId: 1, month: '2026-12' },
+      { type: 'invoice.issue', customerId: 2, month: '2026-11' },
+    ]);
+    const nov1 = s.invoices.find((i) => i.customer_id === 1 && i.month === '2026-11')?.total ?? 0;
+    const dec1 = s.invoices.find((i) => i.customer_id === 1 && i.month === '2026-12')?.total ?? 0;
+    const nov2 = s.invoices.find((i) => i.customer_id === 2)?.total ?? 0;
+    const rows = receivables(s, '2026-12-31');
+
+    // 12월: 김씨네는 12월 영수증 + 11월 미수금, 박씨네는 12월 영수증이 없어도 11월 미수금 때문에 나온다
+    const dec = monthReceivables(rows, '2026-12');
+    expect(dec.map((r) => r.row.customer.name)).toEqual(['김씨네', '박씨네']);
+    expect(dec[0]).toMatchObject({ earlier: nov1, owed: nov1 + dec1 });
+    expect(dec[1]).toMatchObject({ invoice: null, earlier: nov2, owed: nov2 });
+    expect(summarizeMonth(dec)).toEqual({
+      billed: dec1,
+      paid: 0,
+      unpaid: dec1,
+      unpaidCount: 2,
+      earlier: nov1 + nov2,
+    });
+
+    // 11월을 모두 입금하면 12월 표에서 박씨네는 빠진다
+    s = run(s, [
+      { type: 'payment.add', customerId: 1, paidOn: '2026-12-31', amount: nov1 },
+      { type: 'payment.add', customerId: 2, paidOn: '2026-12-31', amount: nov2 },
+    ]);
+    const after = monthReceivables(receivables(s, '2026-12-31'), '2026-12');
+    expect(after.map((r) => r.row.customer.name)).toEqual(['김씨네']);
+    expect(after[0]?.earlier).toBe(0);
+    const nov = monthReceivables(receivables(s, '2026-12-31'), '2026-11');
+    expect(summarizeMonth(nov)).toMatchObject({
+      billed: nov1 + nov2,
+      paid: nov1 + nov2,
+      unpaid: 0,
+    });
   });
 });
