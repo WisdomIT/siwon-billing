@@ -1,4 +1,4 @@
-/** 설정: 일반(가게 정보 · 일하는 방식 · 화면 · 정보) / 기준 가격 / 공휴일 */
+/** 설정: 일반(가게 정보 · 일하는 방식 · 화면 · 정보) / 기준 가격 / 공휴일 / 백업 */
 import { formatBizNo, formatPhone, getSetting, type SettingKey } from '@siwon/commands';
 import { Plus } from 'lucide-react';
 import { useState } from 'react';
@@ -19,9 +19,10 @@ import { useApply } from '../ui/apply';
 import { DateField } from '../ui/DateField';
 import { Modal } from '../ui/Modal';
 import { useUpdate } from '../updater/context';
+import { BackupSettings } from './BackupSettings';
 import { PlanSettings } from './PlanSettings';
 
-type Tab = 'general' | 'plans' | 'holidays';
+type Tab = 'general' | 'plans' | 'holidays' | 'backup';
 
 const SELECT_CLASS =
   'h-11 cursor-pointer rounded-lg border border-solid border-zinc-200 bg-white px-3 text-[15px] font-medium text-zinc-950';
@@ -40,11 +41,13 @@ export function Settings() {
           { value: 'general', label: '일반' },
           { value: 'plans', label: '기준 가격' },
           { value: 'holidays', label: '공휴일' },
+          { value: 'backup', label: '백업' },
         ]}
       />
       {tab === 'general' && <General />}
       {tab === 'plans' && <PlanSettings />}
       {tab === 'holidays' && <Holidays />}
+      {tab === 'backup' && <BackupSettings />}
     </div>
   );
 }

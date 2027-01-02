@@ -12,6 +12,7 @@ use tauri::{Manager, State};
 struct AppDb {
     conn: Mutex<Result<rusqlite::Connection, AppError>>,
     data_dir: PathBuf,
+    app_version: String,
 }
 
 fn stamp() -> String {
@@ -61,6 +62,70 @@ fn backup_now(db: State<'_, AppDb>, reason: String) -> Result<String, AppError> 
         let dir = db::backup_dir(conn, &data_dir);
         db::backup_to(conn, &dir, &reason, &stamp()).map(|p| p.to_string_lossy().into_owned())
     })
+}
+
+/// 백업 화면에 보여 줄 것: 지금 백업 폴더와 그 안의 백업 파일(최근 것이 먼저)
+#[derive(serde::Serialize)]
+struct BackupList {
+    dir: String,
+    files: Vec<db::BackupFile>,
+}
+
+#[tauri::command]
+fn list_backups(db: State<'_, AppDb>) -> Result<BackupList, AppError> {
+    let data_dir = db.data_dir.clone();
+    with_conn(&db, |conn| {
+        let dir = db::backup_dir(conn, &data_dir);
+        Ok(BackupList {
+            files: db::list_backups(&dir),
+            dir: dir.to_string_lossy().into_owned(),
+        })
+    })
+}
+
+/// 백업 폴더를 파일 탐색기로 열기 (없으면 만든 뒤)
+#[tauri::command]
+fn open_backup_folder(db: State<'_, AppDb>) -> Result<(), AppError> {
+    let data_dir = db.data_dir.clone();
+    let dir = with_conn(&db, |conn| Ok(db::backup_dir(conn, &data_dir)))?;
+    std::fs::create_dir_all(&dir).map_err(|e| {
+        AppError::new(
+            "OPEN_FAILED",
+            "백업 폴더를 열지 못했어요. 설정에서 백업 폴더를 다시 정해 주세요.",
+            e.to_string(),
+        )
+    })?;
+    files::reveal(&dir)
+}
+
+/// 지금 데이터의 요약 (복원 창의 "지금")
+#[tauri::command]
+fn data_summary(db: State<'_, AppDb>) -> Result<db::DataSummary, AppError> {
+    with_conn(&db, |conn| db::summarize(conn))
+}
+
+/// 백업 파일 검사 + 요약 (복원 창의 "복원 후")
+#[tauri::command]
+fn inspect_backup(path: String) -> Result<db::DataSummary, AppError> {
+    db::inspect_backup(&PathBuf::from(path))
+}
+
+/// 백업에서 복원. 지금 데이터를 먼저 백업한다. 끝나면 화면이 앱을 다시 시작한다
+#[tauri::command]
+fn restore_backup(db: State<'_, AppDb>, path: String) -> Result<String, AppError> {
+    let data_dir = db.data_dir.clone();
+    let version = db.app_version.clone();
+    with_conn(&db, |conn| {
+        let backups = db::backup_dir(conn, &data_dir);
+        db::restore_from(conn, &PathBuf::from(&path), &version, &backups, &stamp())
+            .map(|p| p.to_string_lossy().into_owned())
+    })
+}
+
+/// 고른 위치에 백업 파일 만들기
+#[tauri::command]
+fn export_backup(db: State<'_, AppDb>, path: String) -> Result<(), AppError> {
+    with_conn(&db, |conn| db::export_to(conn, &PathBuf::from(&path)))
 }
 
 /// 영수증 파일을 넣을 폴더: 문서 폴더 아래 '시원국반찬 영수증' (문서 폴더를 못 찾으면 앱 데이터 폴더)
@@ -137,6 +202,11 @@ fn open_db(
         )
     })?;
     db::load_bundled_holidays(&mut conn)?;
+    // 하루 한 번 자동 백업. 실패해도 앱은 연다(백업 폴더가 사라진 경우 등 — 백업 화면에서 다시 정할 수 있다)
+    let backups = db::backup_dir(&conn, data_dir);
+    if let Err(e) = db::daily_backup(&conn, &backups, &stamp()) {
+        eprintln!("daily backup failed: {e}");
+    }
     Ok(conn)
 }
 
@@ -145,6 +215,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
+        .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let data_dir = app.path().app_data_dir()?;
             let version = app.package_info().version.to_string();
@@ -155,6 +226,7 @@ pub fn run() {
             app.manage(AppDb {
                 conn: Mutex::new(conn),
                 data_dir,
+                app_version: version,
             });
             Ok(())
         })
@@ -162,6 +234,12 @@ pub fn run() {
             load_state,
             apply_mutations,
             backup_now,
+            list_backups,
+            open_backup_folder,
+            data_summary,
+            inspect_backup,
+            restore_backup,
+            export_backup,
             save_receipt_files,
             print_window,
             open_receipt_folder

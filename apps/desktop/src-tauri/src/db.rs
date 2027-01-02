@@ -273,7 +273,6 @@ pub fn configure(conn: &Connection) -> Result<(), AppError> {
         .map_err(sql_err("OPEN_FAILED", MSG_OPEN))
 }
 
-#[cfg(test)]
 fn latest_schema_version() -> i64 {
     MIGRATIONS.last().map(|(v, _)| *v).unwrap_or(0)
 }
@@ -688,6 +687,231 @@ pub fn backup_dir(conn: &Connection, data_dir: &Path) -> PathBuf {
         .unwrap_or_else(|| data_dir.join("backups"))
 }
 
+/// 백업 폴더 안의 백업 파일 하나
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupFile {
+    pub path: String,
+    pub name: String,
+    /// 'YYYY-MM-DD HH:MM:SS' (만든 PC의 현지 시각)
+    pub created_at: String,
+    /// 파일 이름의 사유: start, manual, pre-issue-2026-12, pre-update-v0.3.0 …
+    pub reason: String,
+    pub size: u64,
+}
+
+/// `siwon-billing_YYYYMMDD_HHMMSS_<사유>[_n].db` → (만든 시각, 사유). 우리가 만든 이름이 아니면 None
+fn parse_backup_name(name: &str) -> Option<(String, String)> {
+    let rest = name.strip_prefix("siwon-billing_")?.strip_suffix(".db")?;
+    let mut parts = rest.splitn(3, '_');
+    let (d, t, tail) = (parts.next()?, parts.next()?, parts.next()?);
+    let digits = |s: &str, n: usize| s.len() == n && s.bytes().all(|b| b.is_ascii_digit());
+    if !digits(d, 8) || !digits(t, 6) {
+        return None;
+    }
+    // 같은 초에 만든 사본의 번호(_2, _3)는 사유가 아니다
+    let reason = match tail.rsplit_once('_') {
+        Some((head, n)) if !head.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => head,
+        _ => tail,
+    };
+    if reason.is_empty() {
+        return None;
+    }
+    let created_at = format!(
+        "{}-{}-{} {}:{}:{}",
+        &d[0..4],
+        &d[4..6],
+        &d[6..8],
+        &t[0..2],
+        &t[2..4],
+        &t[4..6]
+    );
+    Some((created_at, reason.to_string()))
+}
+
+/// 백업 폴더의 백업 파일 목록. 최근 것이 먼저. 폴더가 없으면 빈 목록
+pub fn list_backups(dir: &Path) -> Vec<BackupFile> {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return Vec::new();
+    };
+    let mut out: Vec<BackupFile> = entries
+        .flatten()
+        .filter_map(|e| {
+            let name = e.file_name().to_string_lossy().into_owned();
+            let (created_at, reason) = parse_backup_name(&name)?;
+            let meta = e.metadata().ok()?;
+            if !meta.is_file() {
+                return None;
+            }
+            Some(BackupFile {
+                path: e.path().to_string_lossy().into_owned(),
+                name,
+                created_at,
+                reason,
+                size: meta.len(),
+            })
+        })
+        .collect();
+    out.sort_by(|a, b| b.name.cmp(&a.name));
+    out
+}
+
+/// 앱 시작 시 자동 백업의 사유와 보관 개수 (STORAGE_BACKUP.md "자동 백업")
+pub const REASON_START: &str = "start";
+pub const KEEP_START: usize = 30;
+
+/// 사유가 `reason`인 백업을 최근 `keep`개만 남기고 지운다. 지운 개수를 돌려준다
+pub fn prune_backups(dir: &Path, reason: &str, keep: usize) -> usize {
+    list_backups(dir)
+        .into_iter()
+        .filter(|b| b.reason == reason)
+        .skip(keep)
+        .filter(|b| std::fs::remove_file(&b.path).is_ok())
+        .count()
+}
+
+/// 앱 시작 시 하루 한 번 백업. 오늘(stamp의 날짜) 이미 만들었으면 아무것도 하지 않는다
+pub fn daily_backup(
+    conn: &Connection,
+    dir: &Path,
+    stamp: &str,
+) -> Result<Option<PathBuf>, AppError> {
+    let today = format!("siwon-billing_{}_", stamp.get(0..8).unwrap_or(stamp));
+    let done = list_backups(dir)
+        .iter()
+        .any(|b| b.reason == REASON_START && b.name.starts_with(&today));
+    if done {
+        return Ok(None);
+    }
+    let path = backup_to(conn, dir, REASON_START, stamp)?;
+    prune_backups(dir, REASON_START, KEEP_START);
+    Ok(Some(path))
+}
+
+/// 복원 전에 보여 주는 요약 (STORAGE_BACKUP.md "백업에서 복원")
+#[derive(Debug, Serialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DataSummary {
+    /// 보관하지 않은 고객 수
+    pub customers: i64,
+    /// 마지막으로 영수증을 발행한 달 'YYYY-MM'
+    pub last_invoice_month: Option<String>,
+    /// 마지막으로 내용을 바꾼 시각
+    pub last_change_at: Option<String>,
+}
+
+const MSG_RESTORE_FILE: &str =
+    "백업 파일을 읽지 못했어요. 이 앱에서 만든 백업 파일인지 확인해 주세요.";
+const MSG_RESTORE: &str =
+    "복원하지 못했어요. 복원 직전 데이터는 백업 폴더에 있어요. 앱을 껐다가 다시 열어 주세요.";
+
+pub fn summarize(conn: &Connection) -> Result<DataSummary, AppError> {
+    let err = sql_err("RESTORE_INVALID", MSG_RESTORE_FILE);
+    Ok(DataSummary {
+        customers: conn
+            .query_row(
+                "SELECT COUNT(*) FROM customers WHERE archived_at IS NULL",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(&err)?,
+        last_invoice_month: conn
+            .query_row(
+                "SELECT MAX(month) FROM invoices WHERE status='issued'",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(&err)?,
+        last_change_at: conn
+            .query_row("SELECT MAX(created_at) FROM command_log", [], |r| r.get(0))
+            .map_err(&err)?,
+    })
+}
+
+/// 백업 파일을 읽기 전용으로 열어 검사한다: 깨지지 않았는지, 이 앱이 읽을 수 있는 버전인지
+fn open_backup(path: &Path) -> Result<Connection, AppError> {
+    let err = sql_err("RESTORE_INVALID", MSG_RESTORE_FILE);
+    let src = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(&err)?;
+    let ok: String = src
+        .query_row("PRAGMA integrity_check", [], |r| r.get(0))
+        .map_err(&err)?;
+    let version = schema_version(&src)
+        .map_err(|e| AppError::new("RESTORE_INVALID", MSG_RESTORE_FILE, e.detail))?;
+    if ok != "ok" || version == 0 {
+        return Err(AppError::new(
+            "RESTORE_INVALID",
+            MSG_RESTORE_FILE,
+            format!("integrity {ok}, schema {version}"),
+        ));
+    }
+    if version > latest_schema_version() {
+        return Err(AppError::new(
+            "SCHEMA_TOO_NEW",
+            "이 백업은 더 새로운 버전의 앱에서 만들었어요. 앱을 먼저 업데이트해 주세요.",
+            format!("backup schema {version}"),
+        ));
+    }
+    Ok(src)
+}
+
+/// 백업 파일의 요약 (복원 전 확인용)
+pub fn inspect_backup(path: &Path) -> Result<DataSummary, AppError> {
+    summarize(&open_backup(path)?)
+}
+
+/// 백업 파일의 내용으로 지금 데이터를 바꾼다.
+/// 검사 → 지금 데이터 백업(pre-restore, 계속 보관) → 교체 → 필요하면 마이그레이션.
+/// 반환값 = 복원 직전 백업 파일 경로
+pub fn restore_from(
+    conn: &mut Connection,
+    path: &Path,
+    app_version: &str,
+    backups: &Path,
+    stamp: &str,
+) -> Result<PathBuf, AppError> {
+    let src = open_backup(path)?;
+    let saved = backup_to(conn, backups, "pre-restore", stamp)?;
+    let detail = |e: rusqlite::Error| AppError::new("RESTORE_FAILED", MSG_RESTORE, e.to_string());
+    {
+        let copy = rusqlite::backup::Backup::new(&src, conn).map_err(detail)?;
+        copy.run_to_completion(256, std::time::Duration::ZERO, None)
+            .map_err(detail)?;
+    }
+    drop(src);
+    configure(conn)?;
+    let migrate_stamp = stamp.to_string();
+    migrate(conn, app_version, |c| {
+        backup_to(
+            c,
+            backups,
+            &format!("pre-migrate-v{app_version}"),
+            &migrate_stamp,
+        )
+    })?;
+    load_bundled_holidays(conn)?;
+    Ok(saved)
+}
+
+/// 고른 위치에 백업 파일 하나를 만든다([백업 파일 만들기]). 같은 이름이 있으면 바꾼다
+pub fn export_to(conn: &Connection, target: &Path) -> Result<(), AppError> {
+    if target.extension().and_then(|e| e.to_str()) != Some("db") {
+        return Err(AppError::new(
+            "INVALID_INPUT",
+            "백업 파일 이름은 .db로 끝나야 해요.",
+            target.display().to_string(),
+        ));
+    }
+    let io = |e: std::io::Error| AppError::new("BACKUP_FAILED", MSG_BACKUP, e.to_string());
+    // 쓰다 멈춰도 먼저 있던 파일이 남도록 옆에 만든 뒤 이름을 바꾼다
+    let tmp = target.with_extension("db.tmp");
+    if tmp.exists() {
+        std::fs::remove_file(&tmp).map_err(io)?;
+    }
+    conn.execute("VACUUM INTO ?1", [tmp.to_string_lossy().as_ref()])
+        .map_err(sql_err("BACKUP_FAILED", MSG_BACKUP))?;
+    std::fs::rename(&tmp, target).map_err(io)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -940,6 +1164,167 @@ mod tests {
         let err = apply_mutations(&mut conn, 1, &[m("pattern_versions", None, Some(pattern))])
             .unwrap_err();
         assert_eq!(err.code, "SAVE_FAILED");
+    }
+
+    fn temp_dir(tag: &str) -> PathBuf {
+        let dir =
+            std::env::temp_dir().join(format!("siwon-billing-test-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn file_db(dir: &Path) -> Connection {
+        let mut conn = open(&dir.join("siwon-billing.db")).unwrap();
+        migrate(&mut conn, "0.3.0", |_| unreachable!()).unwrap();
+        conn
+    }
+
+    #[test]
+    fn backup_names_are_parsed() {
+        assert_eq!(
+            parse_backup_name("siwon-billing_20270102_101200_pre-issue-2026-12.db"),
+            Some(("2027-01-02 10:12:00".into(), "pre-issue-2026-12".into()))
+        );
+        assert_eq!(
+            parse_backup_name("siwon-billing_20270102_101200_start_2.db"),
+            Some(("2027-01-02 10:12:00".into(), "start".into()))
+        );
+        for bad in [
+            "siwon-billing.db",
+            "siwon-billing_2027_101200_start.db",
+            "siwon-billing_20270102_101200_.db",
+            "other_20270102_101200_start.db",
+            "siwon-billing_20270102_101200_start.txt",
+        ] {
+            assert_eq!(parse_backup_name(bad), None, "{bad}");
+        }
+    }
+
+    #[test]
+    fn daily_backup_runs_once_a_day_and_keeps_recent() {
+        let dir = temp_dir("daily");
+        let conn = file_db(&dir);
+        let backups = dir.join("backups");
+        assert!(list_backups(&backups).is_empty());
+        assert!(
+            daily_backup(&conn, &backups, "20270102_090000")
+                .unwrap()
+                .is_some()
+        );
+        assert!(
+            daily_backup(&conn, &backups, "20270102_180000")
+                .unwrap()
+                .is_none()
+        );
+        assert!(
+            daily_backup(&conn, &backups, "20270103_090000")
+                .unwrap()
+                .is_some()
+        );
+        // 다른 사유의 백업은 하루 한 번 규칙과 정리 대상이 아니다
+        backup_to(&conn, &backups, "pre-issue-2026-12", "20270103_100000").unwrap();
+        let list = list_backups(&backups);
+        assert_eq!(
+            list.iter().map(|b| b.reason.as_str()).collect::<Vec<_>>(),
+            ["pre-issue-2026-12", "start", "start"]
+        );
+        assert_eq!(list[0].created_at, "2027-01-03 10:00:00");
+        assert_eq!(prune_backups(&backups, REASON_START, 1), 1);
+        let left = list_backups(&backups);
+        assert_eq!(left.len(), 2);
+        assert!(left[1].name.starts_with("siwon-billing_20270103_090000"));
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_replaces_data_and_backs_up_current_first() {
+        let dir = temp_dir("restore");
+        let mut conn = file_db(&dir);
+        let backups = dir.join("backups");
+        apply_mutations(
+            &mut conn,
+            1,
+            &[m("customers", None, Some(customer(1, "김씨네")))],
+        )
+        .unwrap();
+        let old = backup_to(&conn, &backups, "manual", "20270101_090000").unwrap();
+        apply_mutations(
+            &mut conn,
+            1,
+            &[m("customers", None, Some(customer(2, "박씨네")))],
+        )
+        .unwrap();
+        assert_eq!(summarize(&conn).unwrap().customers, 2);
+        assert_eq!(inspect_backup(&old).unwrap().customers, 1);
+
+        let saved = restore_from(&mut conn, &old, "0.3.0", &backups, "20270102_090000").unwrap();
+        assert_eq!(summarize(&conn).unwrap().customers, 1);
+        assert_eq!(schema_version(&conn).unwrap(), latest_schema_version());
+        // 복원 직전 데이터가 남아 있다
+        assert_eq!(inspect_backup(&saved).unwrap().customers, 2);
+        // 복원한 뒤에도 계속 저장할 수 있다
+        apply_mutations(
+            &mut conn,
+            1,
+            &[m("customers", None, Some(customer(3, "A회사")))],
+        )
+        .unwrap();
+        assert_eq!(summarize(&conn).unwrap().customers, 2);
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn restore_refuses_wrong_files_and_keeps_data() {
+        let dir = temp_dir("restore-bad");
+        let mut conn = file_db(&dir);
+        let backups = dir.join("backups");
+        apply_mutations(
+            &mut conn,
+            1,
+            &[m("customers", None, Some(customer(1, "김씨네")))],
+        )
+        .unwrap();
+        let text = dir.join("memo.db");
+        std::fs::write(&text, "이건 백업이 아니에요").unwrap();
+        let empty = dir.join("empty.db");
+        drop(Connection::open(&empty).unwrap());
+        for bad in [&text, &empty, &dir.join("없는파일.db")] {
+            let err =
+                restore_from(&mut conn, bad, "0.3.0", &backups, "20270102_090000").unwrap_err();
+            assert_eq!(err.code, "RESTORE_INVALID", "{}", bad.display());
+        }
+        let newer = dir.join("newer.db");
+        export_to(&conn, &newer).unwrap();
+        Connection::open(&newer)
+            .unwrap()
+            .execute("UPDATE meta SET value='999' WHERE key='schema_version'", [])
+            .unwrap();
+        let err = inspect_backup(&newer).unwrap_err();
+        assert_eq!(err.code, "SCHEMA_TOO_NEW");
+        assert_eq!(summarize(&conn).unwrap().customers, 1);
+        // 거절한 복원은 복원 직전 백업도 만들지 않는다
+        assert!(list_backups(&backups).is_empty());
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn export_writes_db_file_and_replaces_existing() {
+        let dir = temp_dir("export");
+        let conn = file_db(&dir);
+        let target = dir.join("내 백업.db");
+        export_to(&conn, &target).unwrap();
+        export_to(&conn, &target).unwrap();
+        assert_eq!(inspect_backup(&target).unwrap().customers, 0);
+        assert_eq!(
+            export_to(&conn, &dir.join("backup.txt")).unwrap_err().code,
+            "INVALID_INPUT"
+        );
+        drop(conn);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

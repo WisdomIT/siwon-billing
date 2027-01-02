@@ -55,6 +55,10 @@
 - 거래명세서는 항상 한 장에 1곳씩 나와요.
 - PDF는 한 파일로 모으거나 고객별로 따로 저장할 수 있어요.
 - 영수증을 이미지 파일로 저장하는 기능은 없어졌어요. 인쇄와 PDF만 남았어요.
+- 설정에 [백업]이 생겼어요. 앱을 시작할 때 하루에 한 번 자동으로 백업하고, 지금까지 만든 백업을 목록으로 볼 수 있어요.
+- 백업 폴더를 바꿀 수 있어요. 구글 드라이브나 iCloud 폴더로 정하면 다른 곳에도 함께 보관돼요.
+- [백업 파일 만들기]로 원하는 곳에 백업 파일을 저장하고, [백업 파일에서 복원]으로 다른 컴퓨터에서 이어서 쓸 수 있어요.
+- 복원하기 전에 지금 데이터와 복원 후 데이터를 나란히 보여 주고, 지금 데이터는 자동으로 백업해요.
 
 ### 개발
 
@@ -67,6 +71,7 @@
 - 마이그레이션 0004: `pattern_versions.quantity_mode`. 명령 `pattern.addVersion`·`customer.create`에 `quantityMode`, 발행 거절 코드 `UNCONFIRMED_DAYS`
 - 화면: `lib/daily.ts`, `ui/OrderDialog.tsx`, 월 표 `target`(칸 바로 열기). `Modal`은 `data-autofocus`를 먼저 찾음
 - 영수증 출력(#32 7단계): `@siwon/receipt`에 작은 모양(`half`·`quarter`), `renderSheetFragment`, `planSheets` 추가. `ui/PrintDialog.tsx`, Rust 명령 `print_window`. PNG 저장(`filesForOne`·`filesForMonth`) 제거.
+- 백업(#32 8단계): Rust `list_backups`·`data_summary`·`inspect_backup`·`restore_backup`·`export_backup`·`open_backup_folder`, 앱 시작 시 `daily_backup`(최근 30개). `tauri-plugin-dialog` 추가, rusqlite `backup` 기능 사용. `screens/BackupSettings.tsx`.
 
 ## [0.3.0] - 2026-12-01
 
