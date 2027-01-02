@@ -3,6 +3,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import type { DbState, Mutation } from '@siwon/commands';
+import type { BackupList, DataSummary } from '../lib/backups';
 import { memoryBackend } from './memoryBackend';
 
 /** Tauri 창 안인지. 브라우저 개발 모드에서만 메모리 저장소를 쓴다. */
@@ -54,6 +55,76 @@ export function applyMutations(expectedNextSeq: number, mutations: Mutation[]): 
 /** 지금 백업. 반환값 = 백업 파일 경로 */
 export function backupNow(reason: string): Promise<string> {
   return memory ? memory.backupNow(reason) : call<string>('backup_now', { reason });
+}
+
+/** 백업 폴더와 그 안의 백업 파일 (최근 것이 먼저) */
+export function listBackups(): Promise<BackupList> {
+  return memory ? memory.listBackups() : call<BackupList>('list_backups');
+}
+
+export function openBackupFolder(): Promise<void> {
+  if (memory) return Promise.resolve();
+  return call<void>('open_backup_folder');
+}
+
+/** 지금 데이터의 요약 */
+export function dataSummary(): Promise<DataSummary> {
+  return memory ? memory.dataSummary() : call<DataSummary>('data_summary');
+}
+
+/** 백업 파일을 검사하고 요약을 읽는다. 읽을 수 없는 파일이면 오류 */
+export function inspectBackup(path: string): Promise<DataSummary> {
+  return memory ? memory.inspectBackup(path) : call<DataSummary>('inspect_backup', { path });
+}
+
+/** 백업에서 복원 (지금 데이터는 먼저 백업된다). 끝나면 restartApp을 부른다 */
+export function restoreBackup(path: string): Promise<string> {
+  return memory ? memory.restoreBackup() : call<string>('restore_backup', { path });
+}
+
+/** 고른 위치에 백업 파일 만들기 */
+export function exportBackup(path: string): Promise<void> {
+  return memory
+    ? memory.restoreBackup().then(() => undefined)
+    : call<void>('export_backup', { path });
+}
+
+const BACKUP_FILTER = [{ name: '백업 파일', extensions: ['db'] }];
+
+/** 폴더 고르기. 고르지 않으면 null */
+export async function pickFolder(title: string): Promise<string | null> {
+  if (memory) return memory.unavailable();
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  return open({ directory: true, multiple: false, title });
+}
+
+/** 복원할 백업 파일 고르기. 고르지 않으면 null */
+export async function pickBackupFile(): Promise<string | null> {
+  if (memory) return memory.unavailable();
+  const { open } = await import('@tauri-apps/plugin-dialog');
+  return open({
+    multiple: false,
+    directory: false,
+    title: '백업 파일 선택',
+    filters: BACKUP_FILTER,
+  });
+}
+
+/** 백업 파일을 저장할 위치 고르기. 고르지 않으면 null */
+export async function pickBackupTarget(defaultName: string): Promise<string | null> {
+  if (memory) return memory.unavailable();
+  const { save } = await import('@tauri-apps/plugin-dialog');
+  return save({ title: '백업 파일 만들기', defaultPath: defaultName, filters: BACKUP_FILTER });
+}
+
+/** 앱 다시 시작 (복원한 뒤) */
+export async function restartApp(): Promise<void> {
+  if (memory) {
+    window.location.reload();
+    return;
+  }
+  const { relaunch } = await import('@tauri-apps/plugin-process');
+  await relaunch();
 }
 
 export interface OutFile {

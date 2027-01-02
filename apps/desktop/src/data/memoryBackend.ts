@@ -13,6 +13,7 @@ import {
   type DbState,
   type Mutation,
 } from '@siwon/commands';
+import type { BackupFile, BackupList, DataSummary } from '../lib/backups';
 
 let state: DbState = emptyState();
 let seeded = false;
@@ -113,6 +114,54 @@ export const memoryBackend = {
   },
   async backupNow(reason: string): Promise<string> {
     return `(브라우저 개발용: 백업 안 함) ${reason}`;
+  },
+  /** 브라우저 개발용: 화면을 볼 수 있게 꾸민 목록 */
+  async listBackups(): Promise<BackupList> {
+    const file = (createdAt: string, reason: string): BackupFile => {
+      const name = `siwon-billing_${createdAt.replace(/[-:]/g, '').replace(' ', '_')}_${reason}.db`;
+      return { path: `(브라우저 개발용)/${name}`, name, createdAt, reason, size: 245_760 };
+    };
+    return {
+      dir: '(브라우저 개발용: 백업 폴더 없음)',
+      files: [
+        file('2027-01-02 09:00:00', 'start'),
+        file('2027-01-01 08:55:12', 'start'),
+        file('2026-12-31 09:01:40', 'start'),
+        file('2026-12-30 09:03:05', 'start'),
+        file('2026-12-29 09:00:31', 'start'),
+        file('2026-12-28 08:58:47', 'start'),
+        file('2026-12-26 09:02:19', 'start'),
+        file('2026-12-20 09:03:00', 'pre-update-v0.3.0'),
+        file('2026-12-01 10:12:00', 'pre-issue-2026-11'),
+      ],
+    };
+  },
+  async dataSummary(): Promise<DataSummary> {
+    const issued = state.invoices.filter((i) => i.status === 'issued').map((i) => i.month);
+    const changes = state.command_log.map((c) => c.created_at);
+    return {
+      customers: state.customers.filter((c) => !c.archived_at).length,
+      lastInvoiceMonth: issued.sort().at(-1) ?? null,
+      lastChangeAt: changes.sort().at(-1) ?? null,
+    };
+  },
+  async inspectBackup(path: string): Promise<DataSummary> {
+    const stamp = /_(\d{4})(\d{2})(\d{2})_/.exec(path);
+    return {
+      customers: 4,
+      lastInvoiceMonth: '2026-11',
+      lastChangeAt: stamp ? `${stamp[1]}-${stamp[2]}-${stamp[3]}T09:00:00` : null,
+    };
+  },
+  async restoreBackup(): Promise<string> {
+    throw {
+      code: 'DEMO',
+      message: '브라우저 미리보기에서는 백업 파일을 다룰 수 없어요. 앱에서 해 주세요.',
+      detail: '',
+    };
+  },
+  async unavailable(): Promise<null> {
+    return this.restoreBackup().then(() => null);
   },
   /** 브라우저 개발용: 파일마다 내려받기 */
   async saveReceiptFiles(month: string, files: { name: string; data: Uint8Array }[]) {
