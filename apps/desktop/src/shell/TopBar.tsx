@@ -9,9 +9,10 @@ import { HistoryGroup } from './HistoryGroup';
 interface Props {
   month: YM;
   onMonth: (month: YM) => void;
+  onOpenHistory: () => void;
 }
 
-export function TopBar({ month, onMonth }: Props) {
+export function TopBar({ month, onMonth, onOpenHistory }: Props) {
   return (
     <header className="flex min-h-16 flex-wrap items-center justify-between gap-x-6 gap-y-2 border-b border-zinc-200 bg-white px-6 py-2">
       <div className="flex items-center gap-2">
@@ -26,7 +27,7 @@ export function TopBar({ month, onMonth }: Props) {
           이번 달
         </Button>
       </div>
-      <HistoryGroup />
+      <HistoryGroup onOpenAll={onOpenHistory} />
     </header>
   );
 }

@@ -5,6 +5,7 @@
 import { ChevronDown, History, Redo2, Undo2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { cn } from '../lib/cn';
@@ -15,7 +16,12 @@ import { useApply } from '../ui/apply';
 const item =
   'inline-flex h-11 cursor-pointer items-center gap-2 rounded-none border-0 bg-white px-3.5 text-[15px] font-medium text-zinc-950 hover:not-disabled:bg-zinc-100 disabled:cursor-default disabled:opacity-45';
 
-export function HistoryGroup() {
+interface Props {
+  /** 변경 기록 전체 화면으로 */
+  onOpenAll: () => void;
+}
+
+export function HistoryGroup({ onOpenAll }: Props) {
   const state = useData();
   const { undo, redo, undoLabel, redoLabel } = useApply();
   const [open, setOpen] = useState(false);
@@ -105,6 +111,18 @@ export function HistoryGroup() {
               ))}
             </ol>
           )}
+          <div className="border-t border-zinc-200 px-2 py-2">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setOpen(false);
+                onOpenAll();
+              }}
+            >
+              변경 기록 전체 보기
+            </Button>
+          </div>
         </div>
       )}
     </div>

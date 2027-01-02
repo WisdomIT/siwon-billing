@@ -2,7 +2,7 @@
  * 월 표 (UX.md 메인 화면): 행 = 고객, 열 = 날짜. 금액은 엔진 결과만 쓴다.
  * 가정 칸: 클릭/Space로 켜기·끄기. 회사 칸: 클릭/숫자 키로 수량 입력.
  * 매일 주문받는 곳: 안 적은 칸을 강조한다. 칸을 눌러 들어갔다 나오면 그 값(0 포함)으로 적힌다.
- * 오른쪽 클릭: 이날만 단가·문구·메모. 날짜 머리 클릭: 가게 일정.
+ * 오른쪽 클릭: 이날만 단가·문구·메모. 날짜 머리 클릭: 가게 휴무.
  * 키보드: 방향키 이동, Space/Enter, 숫자, Ctrl+Z.
  */
 import type { Command, CustomerRow } from '@siwon/commands';
@@ -12,10 +12,14 @@ import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { baseQuantityOn, cellText, monthView, unitText, type CellView } from '../lib/cells';
 import { entryCommand } from '../lib/daily';
+import { cn } from '../lib/cn';
 import { WEEKDAY_KO, dayLabel, daysOfMonth, won } from '../lib/format';
 import { useApply } from '../ui/apply';
 import { matchesCustomer } from './Customers';
 import { Search, UserPlus } from 'lucide-react';
+import { Button } from '../components/ui/button';
+import { Card } from '../components/ui/card';
+import { Segmented } from '../components/ui/segmented';
 import { CellDialog } from '../ui/CellDialog';
 
 interface Props {
@@ -231,67 +235,74 @@ export function MonthTable({
 
   if (allActive.length === 0) {
     return (
-      <div className="empty">
-        <p>아직 등록한 고객이 없어요.</p>
-        <button className="primary" onClick={onNewCustomer}>
+      <Card className="flex flex-col items-center gap-4 px-6 py-14 text-center">
+        <p className="m-0 text-lg">아직 등록한 고객이 없어요.</p>
+        <Button variant="primary" onClick={onNewCustomer}>
           <UserPlus size={20} aria-hidden /> 첫 고객 등록하기
-        </button>
-      </div>
+        </Button>
+      </Card>
     );
   }
 
   const grand = views.reduce((s, v) => s + (v.result?.draft.total ?? 0), 0);
 
   return (
-    <div className="month-view">
-      <div className="toolbar">
-        <label className="search">
-          <Search size={20} aria-hidden />
+    <Card className="month-view flex min-h-0 flex-col overflow-hidden">
+      <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-3">
+        <label className="flex h-11 min-w-64 flex-1 basis-64 items-center gap-2 rounded-lg border border-solid border-zinc-200 bg-white px-3 text-zinc-500 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-zinc-950 sm:max-w-80">
+          <Search size={18} aria-hidden />
           <input
             type="search"
+            className="w-full border-0 bg-transparent p-0 text-[15px] text-zinc-950 outline-none"
             value={query}
-            placeholder="고객 찾기 (이름·전화·주소)"
-            aria-label="월 표에서 고객 찾기"
+            placeholder="고객 검색 (이름 · 전화번호 · 주소)"
+            aria-label="월 표에서 고객 검색"
             onChange={(e) => setQuery(e.target.value)}
           />
         </label>
-        <div className="segmented" role="group" aria-label="고객 종류">
-          {(['all', 'household', 'company'] as const).map((k) => (
-            <button
-              key={k}
-              className={kind === k ? 'on' : ''}
-              aria-pressed={kind === k}
-              onClick={() => setKind(k)}
-            >
-              {k === 'all' ? '전체' : k === 'household' ? '가정' : '회사'}
-            </button>
-          ))}
-        </div>
+        <Segmented
+          label="고객 종류"
+          value={kind}
+          onChange={setKind}
+          options={[
+            { value: 'all', label: `전체 ${allActive.length}` },
+            {
+              value: 'household',
+              label: `가정 ${allActive.filter((c) => c.type === 'household').length}`,
+            },
+            {
+              value: 'company',
+              label: `회사 ${allActive.filter((c) => c.type === 'company').length}`,
+            },
+          ]}
+        />
         {anyDaily && (
-          <button
-            className={onlyMissing ? 'filter-missing on' : 'filter-missing'}
-            aria-pressed={onlyMissing}
-            disabled={missingTotal === 0 && !onlyMissing}
-            onClick={() => setOnlyMissing((v) => !v)}
+          <label
+            className={cn(
+              'flex min-h-11 items-center gap-2 text-[15px] font-medium',
+              missingTotal === 0 && !onlyMissing && 'text-zinc-400',
+            )}
           >
+            <input
+              type="checkbox"
+              className="size-[18px] accent-zinc-950"
+              checked={onlyMissing}
+              disabled={missingTotal === 0 && !onlyMissing}
+              onChange={(e) => setOnlyMissing(e.target.checked)}
+            />
             인원 미입력만{missingTotal > 0 ? ` (${missingTotal}일)` : ''}
-          </button>
+          </label>
         )}
-        <span className="muted">
-          {customers.length === allActive.length
-            ? `${allActive.length}곳`
-            : `${customers.length} / ${allActive.length}곳`}
-        </span>
-        <button className="push-right" onClick={onNewCustomer}>
-          <UserPlus size={20} aria-hidden /> 새 고객
-        </button>
+        <Button className="ml-auto" onClick={onNewCustomer}>
+          <UserPlus size={18} aria-hidden /> 새 고객
+        </Button>
       </div>
       {customers.length === 0 ? (
-        <p className="muted empty-row">
+        <p className="m-0 px-4 py-10 text-center text-zinc-600">
           {query ? `'${query}'에 맞는 고객이 없어요.` : '여기에 맞는 고객이 없어요.'}
         </p>
       ) : (
-        <div className="table-wrap">
+        <div className="max-h-[62vh] min-h-0 overflow-auto">
           <table className="month-table">
             <thead>
               <tr>
@@ -313,7 +324,7 @@ export function MonthTable({
                     >
                       <button
                         onClick={() => onOpenStoreDay(d)}
-                        title={`${dayLabel(d)}${hol ? ` ${hol}` : ''} — 눌러서 이날 가게 일정(쉼·옮김) 정하기`}
+                        title={`${dayLabel(d)}${hol ? ` ${hol}` : ''} — 눌러서 이날 가게 휴무 정하기`}
                       >
                         <span className="day-num">{Number(d.slice(8))}</span>
                         <span className="day-wd">{WEEKDAY_KO[wd]}</span>
@@ -462,29 +473,36 @@ export function MonthTable({
           </table>
         </div>
       )}
-      <ul className="legend">
-        <li>
-          <span className="sw overridden" /> 이날만 바꾼 칸
-        </li>
-        <li>
-          <span className="sw closed" /> 가게 쉬어서 빠진 칸
-        </li>
-        <li>
-          <span className="sw moved" /> 다른 날에서 옮겨 온 칸
-        </li>
-        <li>
-          <span className="sw warn-dot" /> 확인이 필요한 칸
-        </li>
-        {anyDaily && (
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2 border-t border-zinc-200 px-4 py-3">
+        <ul className="legend">
           <li>
-            <span className="sw missing" /> 인원 미입력 칸
+            <span className="sw overridden" /> 이날만 바꾼 칸
           </li>
-        )}
-        <li className="muted">칸을 오른쪽 클릭하면 이날만 단가·메모를 바꿀 수 있어요.</li>
-      </ul>
+          <li>
+            <span className="sw closed" /> 가게 휴무로 빠진 칸
+          </li>
+          <li>
+            <span className="sw moved" /> 다른 날에서 옮겨 온 칸
+          </li>
+          <li>
+            <span className="sw warn-dot" /> 확인이 필요한 칸
+          </li>
+          {anyDaily && (
+            <li>
+              <span className="sw missing" /> 인원 미입력 칸
+            </li>
+          )}
+        </ul>
+        <span className="text-sm text-zinc-600">
+          {customers.length === allActive.length
+            ? `고객 ${allActive.length}곳`
+            : `${allActive.length}곳 중 ${customers.length}곳 표시`}
+          {' · '}칸을 오른쪽 클릭하면 이날만 바꿀 수 있어요.
+        </span>
+      </div>
       {dialog && (
         <CellDialog customer={dialog.customer} date={dialog.date} onClose={() => setDialog(null)} />
       )}
-    </div>
+    </Card>
   );
 }

@@ -13,7 +13,8 @@ const ITEMS: { tab: Tab; label: string; icon: LucideIcon; divider?: boolean }[] 
 ];
 
 interface Props {
-  tab: Tab;
+  /** 지금 화면. 메뉴에 없는 화면(변경 기록)이면 null */
+  tab: Tab | null;
   onGo: (tab: Tab) => void;
 }
 

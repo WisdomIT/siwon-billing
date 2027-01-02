@@ -8,6 +8,7 @@ import { Closing } from './screens/Closing';
 import { CustomerDetail } from './screens/CustomerDetail';
 import { Customers } from './screens/Customers';
 import { CustomerNew } from './screens/CustomerNew';
+import { History } from './screens/History';
 import { MonthTable } from './screens/MonthTable';
 import { Payments } from './screens/Payments';
 import { Settings } from './screens/Settings';
@@ -29,7 +30,8 @@ type View =
   | { kind: 'newCustomer'; back: Tab }
   | { kind: 'closing' }
   | { kind: 'payments' }
-  | { kind: 'settings' };
+  | { kind: 'settings' }
+  | { kind: 'history' };
 
 export default function App() {
   const [loaded, setLoaded] = useState(false);
@@ -118,28 +120,35 @@ function Shell() {
     );
   }
 
-  const tab: Tab =
+  const tab: Tab | null =
     view.kind === 'customer' || view.kind === 'newCustomer'
       ? view.back
-      : view.kind === 'customers'
-        ? 'customers'
+      : view.kind === 'history'
+        ? null
         : view.kind;
   const go = (t: Tab) => setView({ kind: t } as View);
-  const openCustomer = (id: number) => setView({ kind: 'customer', id, back: tab });
-  const newCustomer = () => setView({ kind: 'newCustomer', back: tab });
+  const openCustomer = (id: number) => setView({ kind: 'customer', id, back: tab ?? 'month' });
+  const newCustomer = () => setView({ kind: 'newCustomer', back: tab ?? 'month' });
 
   return (
     <div className="flex h-screen bg-zinc-50 text-zinc-950">
       <AppNav tab={tab} onGo={go} />
       <div className="flex min-w-0 flex-1 flex-col">
-        <TopBar month={month} onMonth={setMonth} />
+        <TopBar
+          month={month}
+          onMonth={setMonth}
+          onOpenHistory={() => setView({ kind: 'history' })}
+        />
         <main className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-6 pt-5 pb-10">
           {view.kind === 'month' && (
             <>
               <TodoCard
                 month={month}
                 onOpenStoreDay={openStoreDay}
-                onOpenPayments={() => go('payments')}
+                onOpenClosing={(m) => {
+                  setMonth(m);
+                  go('closing');
+                }}
                 onOpenOrders={setOrderDate}
               />
               <MonthTable
@@ -166,6 +175,7 @@ function Shell() {
           {view.kind === 'closing' && <Closing month={month} onGoToCell={goToCell} />}
           {view.kind === 'payments' && <Payments />}
           {view.kind === 'settings' && <Settings />}
+          {view.kind === 'history' && <History />}
         </main>
       </div>
       {orderDate && <OrderDialog initialDate={orderDate} onClose={() => setOrderDate(null)} />}
