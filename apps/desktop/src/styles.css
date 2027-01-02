@@ -3,29 +3,29 @@
   font-family:
     'Pretendard Variable', 'Pretendard', 'Apple SD Gothic Neo', 'Malgun Gothic', system-ui,
     sans-serif;
-  font-size: 17px;
+  font-size: 16px;
   line-height: 1.55;
   color: var(--ink);
   background: var(--bg);
   font-variant-numeric: tabular-nums;
-  /* 회색은 이 한 줄기에서만 꺼내 쓴다 */
-  --ink: #22211e;
-  --ink-2: #5c5a55;
-  --ink-3: #8e8b84;
-  --bg: #faf9f6;
+  /* 회색은 zinc 한 줄기에서만 꺼내 쓴다 (새 디자인 토큰, index.css와 같은 값) */
+  --ink: #09090b;
+  --ink-2: #52525b;
+  --ink-3: #a1a1aa;
+  --bg: #fafafa;
   --surface: #fff;
-  --surface-2: #f3f2ee;
-  --gray: #ebe9e4;
-  --line: #e0ded8;
-  --line-strong: #ccc9c2;
-  /* 기본 색: 살짝 다홍에 가까운 빨강 */
-  --brand: #d9432a;
-  --brand-dark: #b5341f;
-  --brand-tint: #fdebe6;
-  --brand-soft: #fff6f3;
+  --surface-2: #f4f4f5;
+  --gray: #e4e4e7;
+  --line: #e4e4e7;
+  --line-strong: #d4d4d8;
+  /* 기본 단추는 검정. 빨강은 미입력·미수금에만 쓴다 */
+  --brand: #18181b;
+  --brand-dark: #09090b;
+  --brand-tint: #f4f4f5;
+  --brand-soft: #fafafa;
   --yellow: #fff1b8;
   --blue: #2f6fd6;
-  --red: #c62828;
+  --red: #b91c1c;
 }
 
 * {
@@ -85,8 +85,7 @@ h3 {
   margin-top: 3px;
 }
 
-h3 .icon,
-.warn-line .icon {
+h3 .icon {
   vertical-align: -3px;
 }
 
@@ -175,76 +174,6 @@ textarea {
   padding: 48px 24px;
 }
 
-.app {
-  display: flex;
-  flex-direction: column;
-  height: 100vh;
-}
-
-.topbar {
-  display: flex;
-  align-items: center;
-  gap: 24px;
-  padding: 10px 20px;
-  border-bottom: 1px solid var(--line);
-  background: #fff;
-  flex-wrap: wrap;
-}
-
-.month-nav {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.month-title {
-  font-size: 1.35rem;
-  min-width: 9.5em;
-  text-align: center;
-}
-
-.tabs {
-  display: flex;
-  gap: 8px;
-}
-
-.tab.on {
-  background: var(--surface-2);
-  border-color: var(--ink);
-  font-weight: 600;
-}
-
-.undo-group {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-}
-
-.body {
-  flex: 1;
-  display: flex;
-  min-height: 0;
-}
-
-.sidebar {
-  width: 280px;
-  flex-shrink: 0;
-  border-right: 1px solid var(--line);
-  padding: 4px 16px 24px;
-  overflow-y: auto;
-  background: var(--bg);
-}
-
-.sidebar h3 {
-  margin-top: 20px;
-}
-
-.main {
-  flex: 1;
-  overflow: auto;
-  padding: 20px 24px 40px;
-}
-
 .page {
   max-width: 920px;
 }
@@ -267,36 +196,8 @@ textarea {
 }
 
 /* ── 할 일·고객 목록 ── */
-.todo {
-  margin: 0 0 12px;
-  padding: 10px 12px;
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 10px;
-}
 
-.todo p {
-  margin: 0 0 8px;
-}
-
-.todo-actions {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-}
-
-.todo-actions button {
-  padding: 8px 12px;
-  font-size: 0.9rem;
-}
-
-.warn-line {
-  color: #8a1c1c;
-  font-size: 0.92rem;
-}
-
-.customer-list,
-.recent {
+.customer-list {
   list-style: none;
   padding: 0;
   margin: 8px 0;
@@ -308,14 +209,6 @@ textarea {
 
 .customer-list.archived {
   opacity: 0.7;
-}
-
-.recent li {
-  display: flex;
-  flex-direction: column;
-  padding: 6px 0;
-  border-bottom: 1px solid var(--gray);
-  font-size: 0.92rem;
 }
 
 /* ── 월 표 ── */
@@ -1416,20 +1309,6 @@ button.icon-btn {
 }
 
 /* ── 수금 ───────────────────────────── */
-.todo-link {
-  width: 100%;
-  display: flex;
-  align-items: flex-start;
-  justify-content: flex-start;
-  gap: 8px;
-  text-align: left;
-}
-
-.todo-link .icon {
-  margin-top: 4px;
-  flex-shrink: 0;
-  color: var(--ink-2);
-}
 
 .closing-list .amount.owed {
   color: var(--brand-dark);
@@ -1529,10 +1408,6 @@ button.icon-btn {
 
 .filter-missing.on:hover:not(:disabled) {
   background: var(--red);
-}
-
-.todo-link.urgent strong {
-  color: var(--red);
 }
 
 /* 오늘 주문 적기 창 */

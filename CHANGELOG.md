@@ -9,6 +9,10 @@
 
 ### 사장님께
 
+- 화면 틀이 바뀌었어요. 화면 이동은 왼쪽 메뉴(월 표·고객·마감·수금·설정)에서 해요.
+- [실행 취소]·[다시 하기]·[변경 기록]이 오른쪽 위에 한 묶음으로 모였어요. 최근에 바꾼 내용은 [변경 기록]을 누르면 보여요.
+- 왼쪽에 있던 할 일은 월 표 위의 [확인 필요]로 옮겼어요.
+- 색이 검정·회색 중심으로 바뀌었어요. 빨강은 미입력·미수금에만 써요.
 - 설정 > 기준 가격에 [가격 한꺼번에 올리기]가 생겼어요. 얼마씩(원 또는 %) 언제부터 올릴지 정하면 모든 가격의 새 가격을 미리 보여 주고, 한 번에 적용해요. [실행 취소] 한 번으로 모두 되돌릴 수 있어요.
 - 새 기준 가격을 만들 때 가격을 제안해 줘요. 같은 국·주 횟수의 가격에서 반찬 1개당 4,000원을 더하거나 뺀 값이에요. 제안은 참고용이고, 가격은 직접 확인한 뒤 추가돼요.
 - 가격표(국·반찬 개수와 주 횟수별 가격 10가지, 회사 기본 6,500원)가 기준 가격에 기본으로 들어 있어요. 설정 > 기준 가격에서 표로 볼 수 있어요.
@@ -23,6 +27,7 @@
 
 ### 개발
 
+- 디자인 개편 1단계(#32): Tailwind 4(`@tailwindcss/vite`) 도입, `src/index.css`(층 순서 `theme, base, legacy, utilities`, 옛 `styles.css`는 legacy 층), `components/ui/*`(button·badge·card·input·segmented·data-table·change-summary·notice-bar), `shell/*`(AppNav·TopBar·HistoryGroup), `screens/TodoCard.tsx`(옛 `Sidebar.tsx` 대체)
 - `lib/raise.ts`(`raisedPrice`·`raiseRows`·`raiseCommands`), `screens/PriceRaise.tsx`. 새 명령 없음(기존 가격 명령 묶음), TC57~TC60
 - `lib/planSuggest.ts`의 `suggestPlanPrice`·`sidePriceOf`(순수 함수), 설정 `side_price`(기본 4000)
 - 마이그레이션 0005: `price_plans`에 `kind`·`soup_count`·`side_count`·`per_week`, 가격표 11줄 추가, 예전 기준 가격과 그것을 고른 고객 단가는 삭제(`meta.undo_floor_seq`로 그 전 기록은 실행 취소 대상에서 제외). `plan.create`·`plan.update`에 구성 칸(`DEFAULT_PLANS`, `compositionName`)

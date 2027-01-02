@@ -1,21 +1,9 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { dates } from '@siwon/engine';
 import { getVersion } from '@tauri-apps/api/app';
-import {
-  CalendarDays,
-  ChevronLeft,
-  ChevronRight,
-  ReceiptText,
-  Redo2,
-  Settings as SettingsIcon,
-  Undo2,
-  Users,
-  Wallet,
-} from 'lucide-react';
 import { backupBeforeUpdate, toBackendError } from './data/backend';
 import { dataStore, localClock } from './data/dataStore';
 import { useData } from './data/useData';
-import { addMonths, monthLabel } from './lib/format';
 import { Closing } from './screens/Closing';
 import { CustomerDetail } from './screens/CustomerDetail';
 import { Customers } from './screens/Customers';
@@ -24,15 +12,16 @@ import { MonthTable } from './screens/MonthTable';
 import { Payments } from './screens/Payments';
 import { Settings } from './screens/Settings';
 import { Setup } from './screens/Setup';
-import { Sidebar } from './screens/Sidebar';
-import { ApplyProvider, useApply } from './ui/apply';
+import { TodoCard } from './screens/TodoCard';
+import { AppNav, type Tab } from './shell/AppNav';
+import { TopBar } from './shell/TopBar';
+import { ApplyProvider } from './ui/apply';
 import { OrderDialog } from './ui/OrderDialog';
 import { StoreDayDialog } from './ui/StoreDayDialog';
 import { UpdateContext } from './updater/context';
 import { UpdateDialog } from './updater/UpdateDialog';
 import { useAutoUpdate } from './updater/useAutoUpdate';
 
-type Tab = 'month' | 'customers' | 'closing' | 'payments' | 'settings';
 type View =
   | { kind: 'month' }
   | { kind: 'customers' }
@@ -101,7 +90,6 @@ function Updater({ children }: { children: ReactNode }) {
 
 function Shell() {
   const state = useData();
-  const { undo, redo, undoLabel, redoLabel } = useApply();
   const [month, setMonth] = useState(() => dates.monthOf(localClock().today));
   const [view, setView] = useState<View>({ kind: 'month' });
   const [storeDay, setStoreDay] = useState<{ date: string; mode?: 'closed' | 'normal' } | null>(
@@ -141,80 +129,28 @@ function Shell() {
   const newCustomer = () => setView({ kind: 'newCustomer', back: tab });
 
   return (
-    <div className="app">
-      <header className="topbar">
-        <div className="month-nav">
-          <button
-            className="icon-btn"
-            aria-label="지난달"
-            onClick={() => setMonth((m) => addMonths(m, -1))}
-          >
-            <ChevronLeft size={22} aria-hidden />
-          </button>
-          <strong className="month-title">{monthLabel(month)}</strong>
-          <button
-            className="icon-btn"
-            aria-label="다음 달"
-            onClick={() => setMonth((m) => addMonths(m, 1))}
-          >
-            <ChevronRight size={22} aria-hidden />
-          </button>
-          <button onClick={() => setMonth(dates.monthOf(localClock().today))}>이번 달</button>
-        </div>
-        <nav className="tabs">
-          <button className={tab === 'month' ? 'tab on' : 'tab'} onClick={() => go('month')}>
-            <CalendarDays size={20} aria-hidden /> 월 표
-          </button>
-          <button
-            className={tab === 'customers' ? 'tab on' : 'tab'}
-            onClick={() => go('customers')}
-          >
-            <Users size={20} aria-hidden /> 고객 관리
-          </button>
-          <button className={tab === 'closing' ? 'tab on' : 'tab'} onClick={() => go('closing')}>
-            <ReceiptText size={20} aria-hidden /> 마감
-          </button>
-          <button className={tab === 'payments' ? 'tab on' : 'tab'} onClick={() => go('payments')}>
-            <Wallet size={20} aria-hidden /> 수금
-          </button>
-          <button className={tab === 'settings' ? 'tab on' : 'tab'} onClick={() => go('settings')}>
-            <SettingsIcon size={20} aria-hidden /> 설정
-          </button>
-        </nav>
-        <div className="undo-group">
-          <button
-            onClick={() => void undo()}
-            disabled={!undoLabel}
-            title={undoLabel ? `되돌리기: ${undoLabel} (Ctrl+Z)` : ''}
-          >
-            <Undo2 size={20} aria-hidden /> 실행 취소
-          </button>
-          <button
-            onClick={() => void redo()}
-            disabled={!redoLabel}
-            title={redoLabel ? `다시 하기: ${redoLabel}` : ''}
-          >
-            <Redo2 size={20} aria-hidden /> 다시 하기
-          </button>
-        </div>
-      </header>
-      <div className="body">
-        <Sidebar
-          month={month}
-          onOpenStoreDay={openStoreDay}
-          onOpenPayments={() => go('payments')}
-          onOpenOrders={setOrderDate}
-        />
-        <main className="main">
+    <div className="flex h-screen bg-zinc-50 text-zinc-950">
+      <AppNav tab={tab} onGo={go} />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <TopBar month={month} onMonth={setMonth} />
+        <main className="flex min-h-0 flex-1 flex-col gap-5 overflow-auto px-6 pt-5 pb-10">
           {view.kind === 'month' && (
-            <MonthTable
-              key={target?.n ?? 0}
-              target={target ?? undefined}
-              month={month}
-              onOpenStoreDay={openStoreDay}
-              onOpenCustomer={openCustomer}
-              onNewCustomer={newCustomer}
-            />
+            <>
+              <TodoCard
+                month={month}
+                onOpenStoreDay={openStoreDay}
+                onOpenPayments={() => go('payments')}
+                onOpenOrders={setOrderDate}
+              />
+              <MonthTable
+                key={target?.n ?? 0}
+                target={target ?? undefined}
+                month={month}
+                onOpenStoreDay={openStoreDay}
+                onOpenCustomer={openCustomer}
+                onNewCustomer={newCustomer}
+              />
+            </>
           )}
           {view.kind === 'customers' && (
             <Customers month={month} onOpenCustomer={openCustomer} onNewCustomer={newCustomer} />
