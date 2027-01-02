@@ -474,15 +474,6 @@ textarea {
   flex-wrap: wrap;
 }
 
-.impact-list {
-  padding-left: 1.2em;
-  margin: 8px 0;
-}
-
-.impact-list li {
-  margin: 4px 0;
-}
-
 /* ── 입력 양식 ── */
 .form-grid {
   display: grid;
@@ -804,11 +795,6 @@ button.icon-btn {
 
 /* ── 가게 일정: 집마다 다르게 ── */
 
-.impact-list.scroll {
-  max-height: 160px;
-  overflow-y: auto;
-}
-
 .segmented.big button {
   padding: 12px 22px;
   font-size: 1.05rem;
@@ -817,28 +803,6 @@ button.icon-btn {
 /* ── 마감 ───────────────────────────── */
 .closing .page-head p {
   margin: 0;
-}
-
-.check-box {
-  border: 1px solid #f3cfc6;
-  background: #fff8f0;
-  border-radius: 12px;
-  padding: 12px 20px;
-  margin: 16px 0;
-}
-
-.check-box h3 {
-  margin: 0 0 8px;
-  color: #8a4b00;
-}
-
-.check-box ul {
-  margin: 0;
-  padding-left: 20px;
-}
-
-.check-box li {
-  padding: 2px 0;
 }
 
 .closing-grid {
@@ -959,20 +923,6 @@ button.icon-btn {
   margin: 24px 0 8px;
 }
 
-.changed-box {
-  margin: 8px 0;
-}
-
-.receipt-head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.receipt-head h4 {
-  flex: 1;
-}
-
 .receipt-box {
   border: 1px solid var(--line);
   border-radius: 12px;
@@ -1034,35 +984,6 @@ button.icon-btn {
   padding: 16px;
   display: grid;
   gap: 12px;
-}
-
-.block-label {
-  display: grid;
-  gap: 4px;
-  margin-top: 12px;
-}
-
-.saved-bar {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  border: 1px solid var(--line);
-  background: var(--surface);
-  border-radius: 12px;
-  padding: 12px 16px;
-  margin: 12px 0;
-}
-
-.saved-bar span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-
-.progress {
-  width: 100%;
-  height: 12px;
-  accent-color: var(--brand);
 }
 
 /* ── 수금 ───────────────────────────── */

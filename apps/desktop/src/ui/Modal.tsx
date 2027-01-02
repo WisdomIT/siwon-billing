@@ -12,6 +12,9 @@ interface Props {
   wide?: boolean;
 }
 
+/** 열려 있는 창들 (나중에 연 것이 뒤) */
+const openModals: symbol[] = [];
+
 /** 창 하나. Esc로 닫고, 열리면 첫 입력칸(없으면 첫 버튼)에 초점 */
 export function Modal({ title, subtitle, onClose, children, actions, wide }: Props) {
   const ref = useRef<HTMLDivElement>(null);
@@ -27,7 +30,11 @@ export function Modal({ title, subtitle, onClose, children, actions, wide }: Pro
       ref.current?.querySelector<HTMLElement>('[data-autofocus]') ??
       ref.current?.querySelector<HTMLElement>('input, select, textarea, button');
     first?.focus();
+    const id = Symbol('modal');
+    openModals.push(id);
     const onKey = (e: KeyboardEvent) => {
+      // 창이 겹쳐 있으면 맨 위 창만 닫는다
+      if (openModals[openModals.length - 1] !== id) return;
       // 날짜 달력이 열려 있으면 그것부터 닫는다(창은 그대로)
       if (e.key === 'Escape' && !document.querySelector('[data-popover-open]')) {
         e.stopPropagation();
@@ -35,7 +42,11 @@ export function Modal({ title, subtitle, onClose, children, actions, wide }: Pro
       }
     };
     window.addEventListener('keydown', onKey, true);
-    return () => window.removeEventListener('keydown', onKey, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      const i = openModals.indexOf(id);
+      if (i >= 0) openModals.splice(i, 1);
+    };
   }, []);
 
   return (

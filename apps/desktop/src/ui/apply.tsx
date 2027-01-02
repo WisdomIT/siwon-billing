@@ -307,11 +307,11 @@ function ConfirmDialog({
       )}
       {prepared.requires.issuedMonth && (
         <Notice>
-          이미 청구서를 발행한 달이 바뀝니다. 적용한 뒤 청구서를 다시 발행하거나 다음 달에 정정해
+          이미 영수증을 발행한 달이 바뀝니다. 적용한 뒤 영수증을 다시 발행하거나 다음 달에 정정해
           주세요.
         </Notice>
       )}
-      {prepared.requires.moneyRecords && <Notice>청구서 발행이나 입금 기록을 되돌립니다.</Notice>}
+      {prepared.requires.moneyRecords && <Notice>영수증 발행이나 입금 기록을 되돌립니다.</Notice>}
     </Modal>
   );
 }

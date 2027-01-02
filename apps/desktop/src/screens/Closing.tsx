@@ -5,17 +5,19 @@
 import type { Command, InvoiceSnapshot } from '@siwon/commands';
 import { renderReceiptHtml } from '@siwon/receipt';
 import { dates, type YM } from '@siwon/engine';
-import {
-  Download,
-  FileCheck2,
-  FileDown,
-  FolderOpen,
-  PencilLine,
-  RotateCcw,
-  Search,
-  TriangleAlert,
-} from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { Check, CircleAlert, FileCheck2, FileDown, FolderOpen, Search, Wallet } from 'lucide-react';
+import { useMemo, useState, type ReactNode } from 'react';
+import { Badge } from '../components/ui/badge';
+import { Button } from '../components/ui/button';
+import { Card, CardHeader } from '../components/ui/card';
+import { ChangeSummary } from '../components/ui/change-summary';
+import { ChoiceList } from '../components/ui/choice-list';
+import { DataTable, TableScroll, Td, Th, TotalTd } from '../components/ui/data-table';
+import { Field } from '../components/ui/field';
+import { Input } from '../components/ui/input';
+import { NoticeBar } from '../components/ui/notice-bar';
+import { PageHead } from '../components/ui/page-head';
+import { Segmented } from '../components/ui/segmented';
 import { backupNow, openReceiptFolder, saveReceiptFiles, toBackendError } from '../data/backend';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
@@ -29,7 +31,7 @@ import {
 } from '../lib/closing';
 import { addMonths, dayLabel, monthLabel, won } from '../lib/format';
 import { filesForMonth, filesForOne, RECEIPT_FONT_CSS } from '../lib/receiptExport';
-import { AdjustmentEditor } from '../ui/AdjustmentEditor';
+import { AdjustmentEditor, adjustmentText } from '../ui/AdjustmentEditor';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
 import { Notice } from '../ui/Notice';
@@ -37,13 +39,30 @@ import { ReceiptFrame } from '../ui/ReceiptFrame';
 
 const signed = (n: number) => `${n > 0 ? '+' : '−'}${won(Math.abs(n))}`;
 
-interface Props {
-  month: YM;
-  /** 월 표의 그 칸을 열어 준다 (인분을 안 적은 날 적으러 가기) */
-  onGoToCell: (customerId: number, date: string) => void;
+type StatusFilter = 'all' | 'todo' | 'issued';
+
+/** 상태 이름. 인원 미입력이 남은 곳은 발행 전이라도 따로 알린다 */
+function statusOf(r: ClosingRow): { text: string; alert: boolean } {
+  if (!r.invoice && r.missing.length > 0) return { text: '인원 미입력', alert: true };
+  const version = r.invoice && r.invoice.version > 1 ? ` (정정 ${r.invoice.version})` : '';
+  return { text: STATUS_TEXT[r.status] + version, alert: false };
 }
 
-export function Closing({ month, onGoToCell }: Props) {
+/** 그 달 배달 수량 (발행했으면 발행본, 아니면 지금 계산) */
+function quantityOf(r: ClosingRow): string {
+  const snap = r.issued ?? r.current;
+  if (!snap) return '';
+  return `${snap.days.reduce((n, d) => n + d.quantity, 0)}${r.customer.unit_label}`;
+}
+
+interface Props {
+  month: YM;
+  /** 월 표의 그 칸을 열어 준다 (인원 미입력일 입력하러 가기) */
+  onGoToCell: (customerId: number, date: string) => void;
+  onGoPayments: () => void;
+}
+
+export function Closing({ month, onGoToCell, onGoPayments }: Props) {
   const state = useData();
   const { apply, notify } = useApply();
   const today = localClock().today;
@@ -53,16 +72,26 @@ export function Closing({ month, onGoToCell }: Props) {
     [state, month, today],
   );
   const sum = summarize(rows);
-  const [selectedId, setSelectedId] = useState<number | null>(null);
+  const [openId, setOpenId] = useState<number | null>(null);
   const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<StatusFilter>('all');
   const [issueOpen, setIssueOpen] = useState<ClosingRow[] | null>(null);
-  const [reissue, setReissue] = useState<ClosingRow | null>(null);
+  const [correctId, setCorrectId] = useState<number | null>(null);
+  const [adjustId, setAdjustId] = useState<number | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [saved, setSaved] = useState<{ path: string; text: string } | null>(null);
+  const [allChecks, setAllChecks] = useState(false);
   const issuedSnaps = rows.flatMap((r) => (r.issued ? [r.issued] : []));
 
-  const visible = rows.filter((r) => matchesCustomer(r.customer, query));
-  const selected = rows.find((r) => r.customer.id === selectedId) ?? visible[0] ?? null;
+  const todo = rows.filter((r) => !r.invoice && r.status !== 'empty');
+  const issuedRows = rows.filter((r) => r.invoice);
+  const visible = rows
+    .filter((r) => (filter === 'all' ? true : filter === 'issued' ? !!r.invoice : todo.includes(r)))
+    .filter((r) => matchesCustomer(r.customer, query));
+  const byId = (id: number | null) => rows.find((r) => r.customer.id === id) ?? null;
+  const opened = byId(openId);
+  const correcting = byId(correctId);
+  const adjusting = byId(adjustId);
 
   /** 발행 직전 백업. 실패하면 발행하지 않는다 */
   const backup = async (): Promise<boolean> => {
@@ -87,8 +116,8 @@ export function Closing({ month, onGoToCell }: Props) {
     }));
     const summary =
       targets.length === 1
-        ? `${targets[0]?.customer.name} ${monthLabel(month)} 청구서 발행`
-        : `${monthLabel(month)} 청구서 ${targets.length}곳 발행`;
+        ? `${targets[0]?.customer.name} ${monthLabel(month)} 영수증 발행`
+        : `${monthLabel(month)} 영수증 ${targets.length}곳 발행`;
     if (await apply(commands, summary)) setIssueOpen(null);
   };
 
@@ -108,7 +137,7 @@ export function Closing({ month, onGoToCell }: Props) {
       notify(
         typeof e === 'object' && e !== null && 'code' in e
           ? toBackendError(e).message
-          : '영수증 파일을 만들지 못했어요. 앱을 껐다가 다시 열어 주세요.',
+          : '영수증 파일을 만들지 못했어요. 앱을 종료한 뒤 다시 실행해 주세요.',
         'error',
       );
     } finally {
@@ -125,167 +154,291 @@ export function Closing({ month, onGoToCell }: Props) {
       `${monthLabel(month)} ${issuedSnaps.length}곳`,
     );
 
-  const correctNextMonth = (r: ClosingRow) => {
-    const value = r.diff - r.corrected;
-    void apply(
-      [
-        {
-          type: 'adjustment.add',
-          customerId: r.customer.id,
-          month: addMonths(month, 1),
-          kind: 'amount',
-          value,
-          publicLabel: correctionLabel(month),
-          internalMemo: `${monthLabel(month)} 발행 뒤 바뀐 금액`,
-        },
-      ],
-      `${r.customer.name} ${correctionLabel(month)} ${signed(value)} (다음 달)`,
-    );
-  };
+  /** 발행 전에 확인할 것: 고객별 한 줄 */
+  const checks: { key: string; row: ClosingRow; text: string; date?: string }[] = rows.flatMap(
+    (r) => [
+      ...(!r.invoice && r.missing[0]
+        ? [
+            {
+              key: `${r.customer.id}-miss`,
+              row: r,
+              text: `인원 미입력 ${r.missing.length}일 (${dayLabel(r.missing[0])}${r.missing.length > 1 ? '부터' : ''})`,
+              date: r.missing[0],
+            },
+          ]
+        : []),
+      ...(r.error ? [{ key: `${r.customer.id}-err`, row: r, text: r.error }] : []),
+      ...(r.status === 'changed'
+        ? [{ key: `${r.customer.id}-chg`, row: r, text: '발행한 뒤 내용이 바뀌었어요' }]
+        : []),
+      ...r.warnings.map((w, i) => ({
+        key: `${r.customer.id}-w${i}`,
+        row: r,
+        text: `${w.date ? `${dayLabel(w.date)}: ` : ''}${w.text}`,
+      })),
+    ],
+  );
+  const CHECKS_SHOWN = 3;
+  const shownChecks = allChecks ? checks : checks.slice(0, CHECKS_SHOWN);
+  const done = todo.length === 0 && issuedRows.length > 0;
 
   return (
-    <section className="page wide closing">
-      <div className="page-head">
-        <h2>{monthLabel(month)} 마감</h2>
-        <p className="muted">
-          발행함 {sum.issuedCount}곳 · 발행 전 {sum.ready.length}곳
-          {sum.blocked.length > 0 ? ` · 인원 미입력 ${sum.blocked.length}곳` : ''} · 이 달 청구 합계{' '}
-          {won(sum.monthTotal)}
-        </p>
-        <button
-          className="primary"
-          disabled={sum.ready.length === 0}
-          onClick={() => setIssueOpen(sum.ready)}
-        >
-          <FileCheck2 size={20} aria-hidden />
-          {sum.ready.length > 0 ? `발행 전 ${sum.ready.length}곳 모두 발행` : '모두 발행했어요'}
-        </button>
-        <button disabled={issuedSnaps.length === 0} onClick={saveMonth}>
-          <FileDown size={20} aria-hidden /> 영수증 파일 만들기 ({issuedSnaps.length}곳)
-        </button>
-      </div>
+    <div className="flex min-h-0 flex-col gap-5">
+      <PageHead
+        title="마감"
+        meta={
+          done
+            ? `${monthLabel(month)} · 발행 완료`
+            : `${monthLabel(month)} · 영수증 발행 전 ${todo.length}곳`
+        }
+      />
 
       {saved && (
-        <div className="saved-bar" role="status">
-          <span>
-            저장했어요: {saved.text}
-            <br />
-            <small className="muted">{saved.path}</small>
-          </span>
-          <button onClick={() => void openReceiptFolder(saved.path).catch(() => undefined)}>
-            <FolderOpen size={18} aria-hidden /> 폴더 열기
-          </button>
-        </div>
+        <NoticeBar
+          icon={<Check size={18} aria-hidden />}
+          action={
+            <Button
+              size="sm"
+              onClick={() => void openReceiptFolder(saved.path).catch(() => undefined)}
+            >
+              <FolderOpen size={16} aria-hidden /> 폴더 열기
+            </Button>
+          }
+        >
+          영수증 파일 저장: {saved.text}
+          <span className="block text-sm font-normal break-all text-zinc-600">{saved.path}</span>
+        </NoticeBar>
       )}
 
-      {(sum.warningCount > 0 ||
-        sum.errors.length > 0 ||
-        sum.changed.length > 0 ||
-        sum.blocked.length > 0) && (
-        <div className="check-box">
-          <h3>
-            <TriangleAlert size={20} aria-hidden className="icon" /> 발행 전에 확인할 것
-          </h3>
-          <ul>
-            {rows.flatMap((r) => [
-              ...(!r.invoice && r.missing[0]
-                ? [
-                    <li key={`${r.customer.id}-miss`}>
-                      <button className="link" onClick={() => setSelectedId(r.customer.id)}>
-                        {r.customer.name}
-                      </button>{' '}
-                      인원 미입력 {r.missing.length}일 ({dayLabel(r.missing[0])}
-                      {r.missing.length > 1 ? '부터' : ''}). 모두 입력해야 발행할 수 있어요.{' '}
-                      <button onClick={() => onGoToCell(r.customer.id, r.missing[0]!)}>
-                        <PencilLine size={16} aria-hidden /> 인원 입력하기
-                      </button>
-                    </li>,
-                  ]
-                : []),
-              ...(r.error
-                ? [
-                    <li key={`${r.customer.id}-err`}>
-                      <button className="link" onClick={() => setSelectedId(r.customer.id)}>
-                        {r.customer.name}
-                      </button>{' '}
-                      {r.error}
-                    </li>,
-                  ]
-                : []),
-              ...(r.status === 'changed'
-                ? [
-                    <li key={`${r.customer.id}-chg`}>
-                      <button className="link" onClick={() => setSelectedId(r.customer.id)}>
-                        {r.customer.name}
-                      </button>{' '}
-                      발행한 뒤 내용이 바뀌었어요
-                    </li>,
-                  ]
-                : []),
-              ...r.warnings.map((w, i) => (
-                <li key={`${r.customer.id}-w${i}`}>
-                  <button className="link" onClick={() => setSelectedId(r.customer.id)}>
-                    {r.customer.name}
-                  </button>{' '}
-                  {w.date ? `${dayLabel(w.date)}: ` : ''}
-                  {w.text}
-                </li>
-              )),
-            ])}
-          </ul>
-        </div>
-      )}
-
-      <div className="closing-grid">
-        <aside className="closing-list">
-          <label className="search">
-            <Search size={18} aria-hidden />
-            <input
-              value={query}
-              placeholder="고객 찾기"
-              aria-label="고객 찾기"
-              onChange={(e) => setQuery(e.target.value)}
+      <div className="flex min-h-0 flex-wrap items-start gap-5">
+        <Card className="flex min-h-0 min-w-0 flex-[2_1_560px] flex-col overflow-hidden">
+          <div className="flex flex-wrap items-center gap-3 border-b border-zinc-200 px-4 py-3">
+            <label className="flex h-11 min-w-48 flex-1 basis-56 items-center gap-2 rounded-lg border border-solid border-zinc-200 bg-white px-3 text-zinc-500 focus-within:outline-2 focus-within:outline-offset-1 focus-within:outline-zinc-950 sm:max-w-72">
+              <Search size={18} aria-hidden />
+              <input
+                type="search"
+                className="w-full border-0 bg-transparent p-0 text-[15px] text-zinc-950 outline-none"
+                value={query}
+                placeholder="고객 검색"
+                aria-label="고객 검색"
+                onChange={(e) => setQuery(e.target.value)}
+              />
+            </label>
+            <Segmented
+              label="발행 상태"
+              value={filter}
+              onChange={setFilter}
+              options={[
+                { value: 'all', label: `전체 ${rows.length}` },
+                { value: 'todo', label: `발행 전 ${todo.length}` },
+                { value: 'issued', label: `발행 완료 ${issuedRows.length}` },
+              ]}
             />
-          </label>
-          <ul>
-            {visible.map((r) => {
-              const amount = r.issued?.draft.total ?? r.current?.draft.total;
-              return (
-                <li key={r.customer.id}>
-                  <button
-                    className={r.customer.id === selected?.customer.id ? 'on' : ''}
-                    onClick={() => setSelectedId(r.customer.id)}
-                  >
-                    <span className="name">{r.customer.name}</span>
-                    <span className="amount">{amount === undefined ? '' : won(amount)}</span>
-                    <span className={`status st-${r.status}`}>
-                      {!r.invoice && r.missing.length > 0 ? '인원 미입력' : STATUS_TEXT[r.status]}
-                      {r.invoice && r.invoice.version > 1 ? ` (정정 ${r.invoice.version})` : ''}
-                    </span>
-                  </button>
-                </li>
-              );
-            })}
-            {visible.length === 0 && <li className="muted">찾는 고객이 없어요.</li>}
-          </ul>
-        </aside>
+          </div>
+          {visible.length === 0 ? (
+            <p className="m-0 px-4 py-10 text-center text-zinc-600">
+              {query ? `'${query}'에 맞는 고객이 없어요.` : '여기에 맞는 고객이 없어요.'}
+            </p>
+          ) : (
+            <TableScroll className="max-h-[62vh] min-h-0">
+              <DataTable className="min-w-[640px]">
+                <thead>
+                  <tr>
+                    <Th>고객</Th>
+                    <Th className="text-right">수량</Th>
+                    <Th className="text-right">금액</Th>
+                    <Th>상태</Th>
+                    <Th className="text-right">영수증</Th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((r) => {
+                    const amount = r.issued?.draft.total ?? r.current?.draft.total;
+                    const st = statusOf(r);
+                    return (
+                      <tr key={r.customer.id}>
+                        <Td>
+                          <div className="font-semibold">{r.customer.name}</div>
+                          <div className="text-sm text-zinc-600">
+                            {r.customer.type === 'company' ? '회사' : '가정'}
+                          </div>
+                        </Td>
+                        <Td className="text-right whitespace-nowrap">{quantityOf(r)}</Td>
+                        <Td className="text-right font-semibold whitespace-nowrap">
+                          {amount === undefined ? '' : won(amount)}
+                        </Td>
+                        <Td>
+                          <Badge alert={st.alert}>{st.text}</Badge>
+                          {r.invoice && (
+                            <div className="mt-0.5 text-[13px] text-zinc-600">
+                              {dayLabel(r.invoice.issued_at.slice(0, 10), false)} 발행
+                            </div>
+                          )}
+                        </Td>
+                        <Td className="text-right">
+                          <div className="inline-flex gap-1.5">
+                            <Button
+                              size="sm"
+                              aria-label={`${r.customer.name} 영수증 ${r.invoice ? '보기' : '미리보기'}`}
+                              onClick={() => setOpenId(r.customer.id)}
+                            >
+                              {r.invoice ? '보기' : '미리보기'}
+                            </Button>
+                            {r.invoice && (
+                              <Button
+                                variant="ghost"
+                                size="sm"
+                                aria-label={`${r.customer.name} 영수증 정정`}
+                                onClick={() => setCorrectId(r.customer.id)}
+                              >
+                                정정
+                              </Button>
+                            )}
+                          </div>
+                        </Td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                <tfoot>
+                  <tr>
+                    <TotalTd colSpan={2}>{monthLabel(month)} 청구 합계</TotalTd>
+                    <TotalTd className="text-right whitespace-nowrap">
+                      {won(sum.monthTotal)}
+                    </TotalTd>
+                    <TotalTd colSpan={2} />
+                  </tr>
+                </tfoot>
+              </DataTable>
+            </TableScroll>
+          )}
+        </Card>
 
-        {selected ? (
-          <Detail
-            key={selected.customer.id}
-            row={selected}
-            month={month}
-            onIssue={() => setIssueOpen([selected])}
-            onGoToCell={(date) => onGoToCell(selected.customer.id, date)}
-            onReissue={() => setReissue(selected)}
-            onCorrect={() => correctNextMonth(selected)}
-            onSave={() => selected.issued && saveOne(selected.issued)}
+        <Card className="min-w-0 flex-[1_1_300px]">
+          <CardHeader
+            title={done ? `발행 완료 ${issuedRows.length} / ${issuedRows.length}` : '발행 전 확인'}
           />
-        ) : (
-          <p className="muted">이 달에 볼 고객이 없어요.</p>
-        )}
+          <div className="flex flex-col gap-4 p-4">
+            {!done && (
+              <ul className="m-0 flex list-none flex-col gap-2.5 p-0">
+                {sum.blocked.length === 0 && <OkRow>인원 미입력 없음</OkRow>}
+                {sum.errors.length === 0 && <OkRow>계산 안 되는 고객 없음</OkRow>}
+              </ul>
+            )}
+            {checks.length > 0 && (
+              <div className="overflow-hidden rounded-lg border border-zinc-200">
+                <ul className="m-0 max-h-72 list-none overflow-y-auto p-0">
+                  {shownChecks.map((c) => (
+                    <li
+                      key={c.key}
+                      className="flex flex-wrap items-center gap-x-3 gap-y-1.5 border-t border-zinc-200 px-3 py-2.5 first:border-t-0"
+                    >
+                      <CircleAlert
+                        size={18}
+                        aria-hidden
+                        className={c.date ? 'shrink-0 text-alert' : 'shrink-0 text-zinc-500'}
+                      />
+                      <div className="min-w-0 flex-1 basis-40 text-[15px]">
+                        <div className="font-semibold">{c.row.customer.name}</div>
+                        <div className="text-sm text-zinc-700">{c.text}</div>
+                      </div>
+                      {c.date !== undefined ? (
+                        <Button size="sm" onClick={() => onGoToCell(c.row.customer.id, c.date!)}>
+                          인원 입력
+                        </Button>
+                      ) : (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          onClick={() =>
+                            c.row.status === 'changed'
+                              ? setCorrectId(c.row.customer.id)
+                              : setOpenId(c.row.customer.id)
+                          }
+                        >
+                          {c.row.status === 'changed' ? '정정' : '보기'}
+                        </Button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+                {checks.length > CHECKS_SHOWN && (
+                  <div className="border-t border-zinc-200 px-2 py-1.5">
+                    <Button variant="ghost" size="sm" onClick={() => setAllChecks((v) => !v)}>
+                      {allChecks ? '접기' : `${checks.length - CHECKS_SHOWN}건 더 보기`}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+            <div
+              className={
+                done
+                  ? 'flex items-baseline justify-between gap-3'
+                  : 'flex items-baseline justify-between gap-3 border-t border-zinc-200 pt-3.5'
+              }
+            >
+              <span className="text-[15px] text-zinc-700">청구 합계</span>
+              <span className="text-xl font-bold">{won(sum.monthTotal)}</span>
+            </div>
+            {done ? (
+              <Button variant="primary" className="justify-center" onClick={onGoPayments}>
+                <Wallet size={18} aria-hidden /> 수금으로 이동
+              </Button>
+            ) : (
+              <Button
+                variant="primary"
+                className="justify-center"
+                disabled={sum.ready.length === 0}
+                onClick={() => setIssueOpen(sum.ready)}
+              >
+                <FileCheck2 size={18} aria-hidden /> 영수증 {sum.ready.length}곳 발행
+              </Button>
+            )}
+            {issuedSnaps.length > 0 && (
+              <Button className="justify-center" onClick={saveMonth}>
+                <FileDown size={18} aria-hidden /> 영수증 파일 만들기 ({issuedSnaps.length})
+              </Button>
+            )}
+            {!done && (
+              <p className="m-0 text-[13px] text-zinc-600">
+                발행 전에 확인 창이 열려요. 발행한 영수증은 수정되지 않고, 고칠 때는 다시 발행하거나
+                다음 달에 정정해요.
+              </p>
+            )}
+          </div>
+        </Card>
       </div>
 
+      {opened && (
+        <ReceiptDialog
+          key={`receipt-${opened.customer.id}`}
+          row={opened}
+          month={month}
+          rows={visible.some((r) => r === opened) ? visible : rows}
+          onSelect={setOpenId}
+          onClose={() => setOpenId(null)}
+          onIssue={() => setIssueOpen([opened])}
+          onGoToCell={(date) => onGoToCell(opened.customer.id, date)}
+          onCorrect={() => setCorrectId(opened.customer.id)}
+          onAdjust={() => setAdjustId(opened.customer.id)}
+          onSave={() => opened.issued && saveOne(opened.issued)}
+        />
+      )}
+      {adjusting && (
+        <Modal
+          title="추가금·할인"
+          subtitle={`${adjusting.customer.name} · ${monthLabel(month)}`}
+          onClose={() => setAdjustId(null)}
+          actions={<Button onClick={() => setAdjustId(null)}>닫기</Button>}
+        >
+          <AdjustmentEditor
+            customer={adjusting.customer}
+            month={month}
+            locked={adjusting.invoice !== null}
+          />
+        </Modal>
+      )}
       {issueOpen && (
         <IssueDialog
           month={month}
@@ -294,43 +447,66 @@ export function Closing({ month, onGoToCell }: Props) {
           onCancel={() => setIssueOpen(null)}
         />
       )}
-      {progress && (
-        <Modal title="영수증 파일 만드는 중" onClose={() => undefined}>
-          <p>
-            잠시만 기다려 주세요… {progress.total > 1 && `${progress.done} / ${progress.total}`}
-          </p>
-          <progress value={progress.done} max={progress.total} className="progress" />
-        </Modal>
-      )}
-      {reissue && (
-        <ReissueDialog
-          row={reissue}
+      {correcting && (
+        <CorrectDialog
+          key={`correct-${correcting.customer.id}`}
+          row={correcting}
           month={month}
           backup={backup}
-          onClose={() => setReissue(null)}
+          onClose={() => setCorrectId(null)}
         />
       )}
-    </section>
+      {progress && (
+        <Modal title="영수증 파일 만드는 중" onClose={() => undefined}>
+          <p className="m-0">
+            잠시만 기다려 주세요. {progress.total > 1 && `${progress.done} / ${progress.total}`}
+          </p>
+          <progress
+            value={progress.done}
+            max={progress.total}
+            className="h-2 w-full accent-zinc-950"
+          />
+        </Modal>
+      )}
+    </div>
   );
 }
 
-function Detail({
+function OkRow({ children }: { children: ReactNode }) {
+  return (
+    <li className="flex items-center gap-2.5 text-[15px]">
+      <Check size={18} aria-hidden className="shrink-0 text-zinc-500" />
+      {children}
+    </li>
+  );
+}
+
+/** 영수증 미리보기 창: 왼쪽에 종이, 오른쪽에 추가금·할인과 알림 */
+function ReceiptDialog({
   row,
   month,
+  rows,
+  onSelect,
+  onClose,
   onIssue,
   onGoToCell,
-  onReissue,
   onCorrect,
+  onAdjust,
   onSave,
 }: {
   row: ClosingRow;
   month: YM;
+  /** [영수증 선택]에 보일 고객들 */
+  rows: ClosingRow[];
+  onSelect: (customerId: number) => void;
+  onClose: () => void;
   onIssue: () => void;
   onGoToCell: (date: string) => void;
-  onReissue: () => void;
   onCorrect: () => void;
+  onAdjust: () => void;
   onSave: () => void;
 }) {
+  const state = useData();
   const [show, setShow] = useState<'issued' | 'current'>('issued');
   const c = row.customer;
   const html =
@@ -339,101 +515,144 @@ function Detail({
       : row.current
         ? renderReceiptHtml(row.current, { preview: true }, RECEIPT_FONT_CSS)
         : null;
-  const remaining = row.diff - row.corrected;
   const firstMissing = row.missing[0];
+  const adjustments = state.adjustments
+    .filter((a) => a.customer_id === c.id && a.month === month)
+    .sort((a, b) => a.sort_order - b.sort_order || a.id - b.id);
+  const index = rows.findIndex((r) => r === row);
+  const canIssue = row.status === 'ready' && firstMissing === undefined;
 
   return (
-    <div className="closing-detail">
-      <div className="detail-head">
-        <h3>{c.name}</h3>
-        <span className={`status st-${row.status}`}>{STATUS_TEXT[row.status]}</span>
-        <span className="spacer" />
-        {row.status === 'ready' && firstMissing === undefined && (
-          <button onClick={onIssue}>
-            <FileCheck2 size={20} aria-hidden /> 이 집만 발행
-          </button>
-        )}
-        {!row.invoice && firstMissing !== undefined && (
-          <button className="primary" onClick={() => onGoToCell(firstMissing)}>
-            <PencilLine size={20} aria-hidden /> 인원 입력하기
-          </button>
-        )}
-        {row.invoice && (
-          <>
-            <button onClick={onSave}>
-              <Download size={18} aria-hidden /> 파일로 저장
-            </button>
-            <button onClick={onReissue}>
-              <RotateCcw size={18} aria-hidden /> 다시 발행
-            </button>
-          </>
-        )}
-      </div>
-
-      {row.error && <p className="error">{row.error}</p>}
-      {firstMissing !== undefined && (
-        <Notice>
-          인원 미입력 {row.missing.length}일 (
-          {row.missing
-            .slice(0, 5)
-            .map((d) => dayLabel(d, false))
-            .join(', ')}
-          {row.missing.length > 5 ? ' …' : ''}). 미입력일은 0으로 계산돼요. 모두 입력해야{' '}
-          {row.invoice ? '다시 발행' : '발행'}할 수 있어요. 주문이 없던 날은 0을 입력해 주세요.
-        </Notice>
-      )}
-
-      {row.status === 'changed' && row.issued && row.current && (
-        <div className="changed-box">
-          <Notice>
-            발행한 뒤 내용이 바뀌었어요.{' '}
-            {row.diff !== 0
-              ? `발행한 금액 ${won(row.issued.draft.total)} → 지금 ${won(row.current.draft.total)}`
-              : '금액은 같고 배달 날짜나 문구가 바뀌었어요.'}
-          </Notice>
-          <p className="muted">
-            아직 고객에게 안 보냈으면 <strong>다시 발행</strong>, 이미 보냈으면{' '}
-            <strong>다음 달에 정정</strong>하세요.
-          </p>
-          <div className="row-actions">
-            <button onClick={onReissue}>
-              <RotateCcw size={18} aria-hidden /> 다시 발행
-            </button>
-            {remaining !== 0 && (
-              <button onClick={onCorrect}>다음 달에 정정 ({signed(remaining)})</button>
-            )}
-          </div>
+    <Modal
+      title={row.invoice ? '영수증' : '영수증 미리보기'}
+      subtitle={`${c.name} · ${monthLabel(month)}`}
+      onClose={onClose}
+      wide
+      actions={
+        <>
+          {canIssue && (
+            <Button variant="primary" onClick={onIssue}>
+              이 고객만 발행
+            </Button>
+          )}
+          {!row.invoice && firstMissing !== undefined && (
+            <Button variant="primary" onClick={() => onGoToCell(firstMissing)}>
+              인원 입력
+            </Button>
+          )}
+          {row.invoice && (
+            <Button variant={row.status === 'changed' ? 'primary' : 'outline'} onClick={onCorrect}>
+              정정
+            </Button>
+          )}
+          <Button onClick={onClose}>닫기</Button>
+          {row.invoice && (
+            <Button variant="ghost" className="mr-auto" onClick={onSave}>
+              <FileDown size={18} aria-hidden /> 파일로 저장
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="flex flex-wrap items-start gap-5">
+        <div className="min-w-0 flex-[1_1_380px] overflow-hidden rounded-lg border border-zinc-200 bg-white">
+          {html ? (
+            <ReceiptFrame html={html} title={`${c.name} 영수증`} />
+          ) : (
+            <p className="m-0 p-5 text-zinc-600">계산할 수 없어서 영수증을 만들 수 없어요.</p>
+          )}
         </div>
-      )}
-      {row.corrected !== 0 && row.status !== 'changed' && (
-        <p className="muted">
-          바뀐 금액은 {monthLabel(addMonths(month, 1))} 청구서에 정정({signed(row.corrected)})으로
-          넣었어요.
-        </p>
-      )}
+        <div className="flex min-w-0 flex-[1_1_240px] flex-col gap-4">
+          {rows.length > 1 && (
+            <Field label={`영수증 선택 (${index + 1} / ${rows.length})`}>
+              <select
+                className="h-11 w-full cursor-pointer rounded-lg border border-solid border-zinc-200 bg-white px-3 text-[15px] font-medium text-zinc-950"
+                value={c.id}
+                onChange={(e) => onSelect(Number(e.target.value))}
+              >
+                {rows.map((r) => (
+                  <option key={r.customer.id} value={r.customer.id}>
+                    {r.customer.name}
+                  </option>
+                ))}
+              </select>
+            </Field>
+          )}
 
-      <h4>추가금·할인</h4>
-      <AdjustmentEditor customer={c} month={month} locked={row.invoice !== null} />
+          {row.error && <Notice>{row.error}</Notice>}
+          {firstMissing !== undefined && (
+            <Notice>
+              인원 미입력 {row.missing.length}일 (
+              {row.missing
+                .slice(0, 5)
+                .map((d) => dayLabel(d, false))
+                .join(', ')}
+              {row.missing.length > 5 ? ' …' : ''}). 미입력일은 0으로 계산돼요. 모두 입력해야{' '}
+              {row.invoice ? '다시 발행' : '발행'}할 수 있어요. 주문이 없던 날은 0을 입력해 주세요.
+            </Notice>
+          )}
+          {row.status === 'changed' && row.issued && row.current && (
+            <>
+              <Notice>
+                발행한 뒤 내용이 바뀌었어요.{' '}
+                {row.diff !== 0
+                  ? `발행한 금액 ${won(row.issued.draft.total)} → 지금 ${won(row.current.draft.total)}`
+                  : '금액은 같고 배달 날짜나 문구가 바뀌었어요.'}
+              </Notice>
+              <Field label="표시할 영수증" group>
+                <Segmented
+                  label="표시할 영수증"
+                  className="self-start"
+                  value={show}
+                  onChange={setShow}
+                  options={[
+                    { value: 'issued', label: '발행한 영수증' },
+                    { value: 'current', label: '지금 계산' },
+                  ]}
+                />
+              </Field>
+            </>
+          )}
+          {row.corrected !== 0 && row.status !== 'changed' && (
+            <p className="m-0 text-sm text-zinc-700">
+              바뀐 금액은 {monthLabel(addMonths(month, 1))} 영수증에 정정({signed(row.corrected)})
+              으로 추가했어요.
+            </p>
+          )}
 
-      <div className="receipt-head">
-        <h4>{row.issued ? '영수증' : '영수증 미리보기'}</h4>
-        {row.issued && row.status === 'changed' && (
-          <div className="segmented" role="group" aria-label="볼 영수증">
-            <button className={show === 'issued' ? 'on' : ''} onClick={() => setShow('issued')}>
-              발행한 것
-            </button>
-            <button className={show === 'current' ? 'on' : ''} onClick={() => setShow('current')}>
-              지금 계산
-            </button>
-          </div>
-        )}
+          <Field label="추가금·할인" group>
+            <div className="overflow-hidden rounded-lg border border-zinc-200">
+              {adjustments.length === 0 ? (
+                <p className="m-0 px-3 py-2.5 text-[15px] text-zinc-600">없음</p>
+              ) : (
+                <ul className="m-0 max-h-44 list-none overflow-y-auto p-0">
+                  {adjustments.map((a) => (
+                    <li
+                      key={a.id}
+                      className="flex items-center justify-between gap-3 border-t border-zinc-200 px-3 py-2.5 text-[15px] first:border-t-0"
+                    >
+                      <span className="min-w-0">{a.public_label}</span>
+                      <span className="font-semibold whitespace-nowrap">{adjustmentText(a)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="border-t border-zinc-200 px-1.5 py-1.5">
+                <Button variant="ghost" size="sm" onClick={onAdjust}>
+                  추가금·할인 수정
+                </Button>
+              </div>
+            </div>
+          </Field>
+
+          {!row.invoice && (
+            <p className="m-0 text-sm text-zinc-700">
+              발행하면 영수증 금액이 고정돼요. 고칠 때는 다시 발행하거나 다음 달에 정정해요.
+            </p>
+          )}
+        </div>
       </div>
-      {html ? (
-        <ReceiptFrame html={html} title={`${c.name} 영수증`} />
-      ) : (
-        <p className="muted">계산할 수 없어서 영수증을 만들 수 없어요.</p>
-      )}
-    </div>
+    </Modal>
   );
 }
 
@@ -455,45 +674,50 @@ function IssueDialog({
   const early = localClock().today < last;
   return (
     <Modal
-      title={
+      title="영수증 발행"
+      subtitle={
         one
-          ? `${one.customer.name} ${monthLabel(month)} 청구서 발행`
-          : `${monthLabel(month)} 청구서 발행`
+          ? `${one.customer.name} · ${monthLabel(month)}`
+          : `${monthLabel(month)} · ${targets.length}곳`
       }
       onClose={onCancel}
       actions={
         <>
-          <button className="primary" onClick={onOk} data-autofocus>
+          <Button variant="primary" onClick={onOk} data-autofocus>
             발행
-          </button>
-          <button onClick={onCancel}>취소</button>
+          </Button>
+          <Button onClick={onCancel}>취소</Button>
         </>
       }
     >
-      <p>
-        {one ? '' : `${targets.length}곳, `}청구 합계 <strong>{won(total)}</strong>을 발행해요.
-      </p>
-      <ul className="impact-list">
-        <li>발행하면 영수증 금액이 그대로 고정돼요.</li>
-        <li>발행한 뒤 고칠 일이 생기면 [다시 발행]이나 [다음 달에 정정]을 쓰면 돼요.</li>
+      <div className="flex items-baseline justify-between gap-4 rounded-lg bg-zinc-100 px-4 py-3">
+        <span className="text-[15px] text-zinc-700">청구 합계</span>
+        <strong className="text-xl">{won(total)}</strong>
+      </div>
+      <ul className="m-0 flex list-disc flex-col gap-1 pl-5 text-[15px]">
+        <li>발행하면 영수증 금액이 고정돼요.</li>
+        <li>발행한 뒤 고칠 때는 [정정]에서 다시 발행하거나 다음 달에 정정해요.</li>
         <li>발행 직전에 자동으로 백업해요.</li>
       </ul>
       {early && (
         <Notice>
           아직 {monthLabel(month)}이 끝나지 않았어요({dayLabel(last)}까지). 남은 날의 배달도 지금
-          정해진 대로 들어가요.
+          정해진 대로 포함돼요.
         </Notice>
       )}
       {warned.length > 0 && (
         <Notice>
-          확인할 것이 남은 곳이 있어요: {warned.map((r) => r.customer.name).join(', ')}
+          확인할 것이 남은 고객이 있어요: {warned.map((r) => r.customer.name).join(', ')}
         </Notice>
       )}
     </Modal>
   );
 }
 
-function ReissueDialog({
+type CorrectMode = 'reissue' | 'next' | 'void';
+
+/** 영수증 정정: 다시 발행 / 다음 달에 정정 / 발행 취소를 한 창에서 선택 */
+function CorrectDialog({
   row,
   month,
   backup,
@@ -505,67 +729,153 @@ function ReissueDialog({
   onClose: () => void;
 }) {
   const { apply } = useApply();
-  const [mode, setMode] = useState<'reissue' | 'void'>('reissue');
-  const [reason, setReason] = useState('');
   const name = row.customer.name;
   const invoice = row.invoice;
+  const nextMonth = addMonths(month, 1);
+  /** 아직 다음 달에 반영하지 않은 금액 */
+  const remaining = row.diff - row.corrected;
+  const [mode, setMode] = useState<CorrectMode>('reissue');
+  const [reason, setReason] = useState('');
+  const needsReason = mode !== 'next';
+  const ready = invoice !== null && (needsReason ? reason.trim() !== '' : remaining !== 0);
 
   const submit = async () => {
-    if (!invoice || !reason.trim()) return;
+    if (!invoice || !ready) return;
+    if (mode === 'next') {
+      const ok = await apply(
+        [
+          {
+            type: 'adjustment.add',
+            customerId: row.customer.id,
+            month: nextMonth,
+            kind: 'amount',
+            value: remaining,
+            publicLabel: correctionLabel(month),
+            internalMemo: `${monthLabel(month)} 발행 뒤 바뀐 금액`,
+          },
+        ],
+        `${name} ${correctionLabel(month)} ${signed(remaining)} (다음 달)`,
+      );
+      if (ok) onClose();
+      return;
+    }
     if (!(await backup())) return;
     const ok =
       mode === 'reissue'
         ? await apply(
             [{ type: 'invoice.reissue', customerId: row.customer.id, month, reason }],
-            `${name} ${monthLabel(month)} 청구서 다시 발행`,
+            `${name} ${monthLabel(month)} 영수증 다시 발행`,
           )
         : await apply(
             [{ type: 'invoice.void', invoiceId: invoice.id, reason }],
-            `${name} ${monthLabel(month)} 청구서 없앰`,
+            `${name} ${monthLabel(month)} 영수증 발행 취소`,
           );
     if (ok) onClose();
   };
 
+  const issuedTotal = row.issued?.draft.total;
+  const currentTotal = row.current?.draft.total;
+
   return (
     <Modal
-      title={`${name} ${monthLabel(month)} 청구서 고치기`}
+      title="영수증 정정"
+      subtitle={`${name} · ${monthLabel(month)}`}
       onClose={onClose}
       actions={
         <>
-          <button className="primary" disabled={!reason.trim()} onClick={() => void submit()}>
-            {mode === 'reissue' ? '다시 발행' : '청구서 없애기'}
-          </button>
-          <button onClick={onClose}>취소</button>
+          <Button variant="primary" disabled={!ready} onClick={() => void submit()}>
+            {mode === 'reissue' ? '다시 발행' : mode === 'next' ? '다음 달에 정정' : '발행 취소'}
+          </Button>
+          <Button onClick={onClose}>닫기</Button>
         </>
       }
     >
-      <div className="segmented big" role="group" aria-label="어떻게 고칠까요">
-        <button className={mode === 'reissue' ? 'on' : ''} onClick={() => setMode('reissue')}>
-          지금 내용으로 다시 발행
-        </button>
-        <button className={mode === 'void' ? 'on' : ''} onClick={() => setMode('void')}>
-          이 달 청구서 없애기
-        </button>
-      </div>
-      <p className="muted">
-        {mode === 'reissue'
-          ? `새 영수증에는 '정정본 (v${(invoice?.version ?? 1) + 1})'이 찍혀요. 먼저 보낸 영수증은 무효가 돼요.`
-          : '이 달 청구서를 무효로 해요. 잔액에서도 빠져요. 나중에 다시 발행할 수 있어요.'}
-      </p>
-      {row.current && row.issued && mode === 'reissue' && (
-        <p>
-          {won(row.issued.draft.total)} → <strong>{won(row.current.draft.total)}</strong>
-        </p>
-      )}
-      <label className="block-label">
-        이유 (화면에만 보여요)
-        <input
-          value={reason}
-          maxLength={200}
-          placeholder="예: 12/9 배달 빠진 것 반영"
-          onChange={(e) => setReason(e.target.value)}
+      <Field label="바뀐 내용" group>
+        <dl className="m-0 overflow-hidden rounded-lg border border-zinc-200">
+          <Kv k="발행한 금액" v={issuedTotal === undefined ? '' : won(issuedTotal)} />
+          <Kv
+            k="지금 계산한 금액"
+            v={currentTotal === undefined ? '계산 안 됨' : won(currentTotal)}
+          />
+          {row.corrected !== 0 && (
+            <Kv k={`${monthLabel(nextMonth)}에 이미 정정한 금액`} v={signed(row.corrected)} />
+          )}
+        </dl>
+        {row.status !== 'changed' && (
+          <span className="text-sm text-zinc-600">발행한 뒤 바뀐 내용이 없어요.</span>
+        )}
+      </Field>
+
+      <Field label="정정 방법" group>
+        <ChoiceList<CorrectMode>
+          label="정정 방법"
+          name="correct-mode"
+          value={mode}
+          onChange={setMode}
+          options={[
+            {
+              value: 'reissue',
+              label: '다시 발행',
+              sub: `아직 고객에게 보내지 않았을 때 · 새 영수증에 "정정본 (v${(invoice?.version ?? 1) + 1})"이 표시되고 먼저 발행한 영수증은 무효가 돼요`,
+            },
+            {
+              value: 'next',
+              label: '다음 달에 정정',
+              sub: `이미 고객에게 보냈을 때 · ${monthLabel(month)} 영수증은 그대로 두고 ${monthLabel(nextMonth)} 청구에 반영돼요`,
+            },
+            {
+              value: 'void',
+              label: '발행 취소',
+              sub: '이 달 영수증을 무효로 하고 잔액에서도 빼요 · 나중에 다시 발행할 수 있어요',
+            },
+          ]}
         />
-      </label>
+      </Field>
+
+      {mode === 'next' && remaining === 0 && (
+        <p className="m-0 text-[15px] text-zinc-600">다음 달에 정정할 금액이 없어요.</p>
+      )}
+      {needsReason && (
+        <Field label="사유" hint="영수증에는 표시되지 않아요.">
+          <Input
+            value={reason}
+            maxLength={200}
+            placeholder="예: 12/9 배달 누락 반영"
+            onChange={(e) => setReason(e.target.value)}
+          />
+        </Field>
+      )}
+
+      {mode === 'reissue' && issuedTotal !== undefined && currentTotal !== undefined && (
+        <ChangeSummary
+          label={`${monthLabel(month)} 영수증 금액`}
+          from={won(issuedTotal)}
+          to={won(currentTotal)}
+        />
+      )}
+      {mode === 'next' && remaining !== 0 && (
+        <ChangeSummary
+          label={`${monthLabel(nextMonth)} 청구에 "${correctionLabel(month)}"로 추가`}
+          from="없음"
+          to={signed(remaining)}
+        />
+      )}
+      {mode === 'void' && issuedTotal !== undefined && (
+        <ChangeSummary
+          label={`${monthLabel(month)} 영수증`}
+          from={won(issuedTotal)}
+          to="발행 취소"
+        />
+      )}
     </Modal>
+  );
+}
+
+function Kv({ k, v }: { k: string; v: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-6 border-t border-zinc-200 px-4 py-2.5 text-[15px] first:border-t-0">
+      <dt className="text-zinc-600">{k}</dt>
+      <dd className="m-0 text-right font-medium">{v}</dd>
+    </div>
   );
 }

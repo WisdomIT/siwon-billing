@@ -172,7 +172,9 @@ function Shell() {
             />
           )}
           {view.kind === 'newCustomer' && <CustomerNew onDone={() => go(view.back)} />}
-          {view.kind === 'closing' && <Closing month={month} onGoToCell={goToCell} />}
+          {view.kind === 'closing' && (
+            <Closing month={month} onGoToCell={goToCell} onGoPayments={() => go('payments')} />
+          )}
           {view.kind === 'payments' && <Payments />}
           {view.kind === 'settings' && <Settings />}
           {view.kind === 'history' && <History />}

@@ -180,7 +180,7 @@ export function summarize(rows: ClosingRow[]): ClosingSummary {
 
 export const STATUS_TEXT: Record<ClosingStatus, string> = {
   ready: '발행 전',
-  issued: '발행함',
+  issued: '발행 완료',
   changed: '발행 뒤 바뀜',
   empty: '청구할 것 없음',
   error: '계산 안 됨',
