@@ -175,7 +175,7 @@ function Shell() {
           {view.kind === 'closing' && (
             <Closing month={month} onGoToCell={goToCell} onGoPayments={() => go('payments')} />
           )}
-          {view.kind === 'payments' && <Payments />}
+          {view.kind === 'payments' && <Payments month={month} />}
           {view.kind === 'settings' && <Settings />}
           {view.kind === 'history' && <History />}
         </main>

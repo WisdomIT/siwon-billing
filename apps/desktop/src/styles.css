@@ -178,17 +178,6 @@ textarea {
   max-width: 920px;
 }
 
-.page-head {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-  margin-bottom: 8px;
-}
-
-.page-head h2 {
-  margin: 0;
-}
-
 .empty {
   padding: 60px 0;
   text-align: center;
@@ -608,63 +597,8 @@ button.icon-btn {
   margin-bottom: 14px;
 }
 
-.search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  padding: 0 12px;
-  background: #fff;
-  min-width: 280px;
-}
-
-.search input {
-  border: 0;
-  padding: 10px 0;
-  flex: 1;
-  outline: none;
-}
-
-.search:focus-within {
-  outline: 3px solid var(--blue);
-  outline-offset: 1px;
-}
-
-.segmented {
-  display: inline-flex;
-  border: 1px solid var(--line-strong);
-  border-radius: 10px;
-  overflow: hidden;
-}
-
-.segmented button {
-  border: 0;
-  border-radius: 0;
-  border-right: 1px solid var(--line-strong);
-  padding: 10px 16px;
-}
-
-.segmented button:last-child {
-  border-right: 0;
-}
-
-.segmented button.on {
-  background: var(--ink);
-  color: #fff;
-  font-weight: 600;
-}
-
-.segmented button.on:hover:not(:disabled) {
-  background: var(--ink);
-}
-
 .page.wide {
   max-width: none;
-}
-
-.page-head .primary {
-  margin-left: auto;
 }
 
 /* ── 목록 표 (고객 관리·기준 가격) ── */
@@ -795,133 +729,7 @@ button.icon-btn {
 
 /* ── 가게 일정: 집마다 다르게 ── */
 
-.segmented.big button {
-  padding: 12px 22px;
-  font-size: 1.05rem;
-}
-
 /* ── 마감 ───────────────────────────── */
-.closing .page-head p {
-  margin: 0;
-}
-
-.closing-grid {
-  display: grid;
-  grid-template-columns: 280px minmax(0, 1fr);
-  gap: 24px;
-  align-items: start;
-  margin-top: 16px;
-}
-
-.closing-list {
-  position: sticky;
-  top: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.closing-list .search {
-  width: 100%;
-  min-width: 0;
-}
-
-.closing-list ul {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  max-height: calc(100vh - 260px);
-  overflow-y: auto;
-}
-
-.closing-list li + li {
-  border-top: 1px solid var(--line);
-}
-
-.closing-list li.muted {
-  padding: 12px 16px;
-}
-
-.closing-list li > button {
-  width: 100%;
-  border: 0;
-  border-radius: 0;
-  display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0 8px;
-  justify-items: start;
-  text-align: left;
-  padding: 10px 16px;
-  background: none;
-}
-
-.closing-list li > button.on {
-  background: var(--surface-2);
-  box-shadow: inset 3px 0 0 var(--ink);
-}
-
-.closing-list .name {
-  font-weight: 600;
-}
-
-.closing-list .amount {
-  justify-self: end;
-}
-
-.closing-list .status {
-  grid-column: 1 / -1;
-}
-
-.status {
-  font-size: 0.85rem;
-  color: var(--ink-2);
-}
-
-.status.st-ready {
-  color: var(--brand-dark);
-}
-
-.status.st-issued {
-  color: #2e6b3a;
-}
-
-.status.st-changed,
-.status.st-error {
-  color: #8a4b00;
-}
-
-.status.st-empty {
-  color: var(--ink-3);
-}
-
-.closing-detail {
-  min-width: 0;
-}
-
-.detail-head {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 8px;
-}
-
-.detail-head h3 {
-  margin: 0;
-  font-size: 1.4rem;
-}
-
-.detail-head .spacer {
-  flex: 1;
-}
-
-.closing-detail h4 {
-  font-size: 1.05rem;
-  font-weight: 600;
-  margin: 24px 0 8px;
-}
 
 .receipt-box {
   border: 1px solid var(--line);
@@ -937,106 +745,13 @@ button.icon-btn {
   transform-origin: 0 0;
 }
 
-.adj-list {
-  list-style: none;
-  margin: 0 0 12px;
-  padding: 0;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-}
-
-.adj-list li {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 4px 12px;
-  padding: 8px 16px;
-}
-
-.adj-list li + li {
-  border-top: 1px solid var(--line);
-}
-
-.adj-label {
-  font-weight: 600;
-}
-
-.adj-amount.minus {
-  color: var(--brand-dark);
-}
-
-.adj-memo {
-  color: var(--ink-2);
-  font-size: 0.85rem;
-}
-
-.adj-actions {
-  margin-left: auto;
-  display: flex;
-  gap: 8px;
-}
-
-.adj-form {
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  background: var(--surface);
-  padding: 16px;
-  display: grid;
-  gap: 12px;
-}
-
 /* ── 수금 ───────────────────────────── */
-
-.closing-list .amount.owed {
-  color: var(--brand-dark);
-  font-weight: 600;
-}
 
 .field {
   display: flex;
   flex-direction: column;
   gap: 4px;
   font-weight: 600;
-}
-
-.field .segmented {
-  align-self: flex-start;
-}
-
-.field .segmented button {
-  font-weight: 400;
-}
-
-.form-title {
-  margin: 0;
-}
-
-.pay-status {
-  font-size: 0.85rem;
-  border-radius: 6px;
-  padding: 2px 8px;
-  background: var(--gray);
-  color: var(--ink-2);
-}
-
-.pay-status.ps-paid {
-  background: #e6f2e8;
-  color: #2e6b3a;
-}
-
-.pay-status.ps-partial {
-  background: #fff4e0;
-  color: #8a4b00;
-}
-
-.pay-status.ps-unpaid {
-  background: var(--brand-tint);
-  color: var(--brand-dark);
-}
-
-.add-more {
-  margin-top: 8px;
 }
 
 /* 매일 주문받는 곳: 인분을 안 적은 칸 */
