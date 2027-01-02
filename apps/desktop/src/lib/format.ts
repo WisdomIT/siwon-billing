@@ -29,6 +29,11 @@ export function dayLabel(d: YMD, withWeekday = true): string {
   return withWeekday ? `${m}월 ${day}일 (${WEEKDAY_KO[dates.weekdayOf(d)]})` : `${m}월 ${day}일`;
 }
 
+/** '2026년 12월 9일 (수)': 여러 해에 걸친 기록에 쓴다 */
+export function fullDayLabel(d: YMD): string {
+  return `${dates.parseYmd(d).y}년 ${dayLabel(d)}`;
+}
+
 /** '12/9' */
 export function shortDay(d: YMD): string {
   const { m, d: day } = dates.parseYmd(d);

@@ -2,6 +2,9 @@
 import type { CustomerPriceInput, CustomerType, DbState } from '@siwon/commands';
 import type { YMD } from '@siwon/engine';
 import { useState } from 'react';
+import { Button } from '../components/ui/button';
+import { ChoiceList, type ChoiceOption } from '../components/ui/choice-list';
+import { Input } from '../components/ui/input';
 import { isComposed, planPriceOn, plansFor, priceOn } from '../lib/prices';
 import { won } from '../lib/format';
 
@@ -50,71 +53,74 @@ export function PricePicker({ state, date, value, onChange, name, customerType, 
     all.some(isComposed) &&
     !all.some((p) => isComposed(p) && p.per_week === perWeek);
   const store = state.store_price_versions.length ? priceOn(state, date) : null;
+  type Key = `plan-${number}` | 'inherit' | 'fixed';
+  const options: ChoiceOption<Key>[] = plans.map((p) => {
+    const price = planPriceOn(state, p.id, date);
+    return {
+      value: `plan-${p.id}` as const,
+      label: p.name,
+      sub: price === null ? '이날 가격 없음' : `1회 ${won(price)}`,
+    };
+  });
+  if (store !== null) {
+    options.push({ value: 'inherit', label: '가게 기본 단가', sub: `1회 ${won(store)}` });
+  }
+  options.push({
+    value: 'fixed',
+    label: '이 고객만 따로',
+    extra: (
+      <Input
+        type="number"
+        min={0}
+        inputMode="numeric"
+        className="ml-auto h-10 w-40 text-right"
+        value={value?.kind === 'fixed' ? value.price : ''}
+        placeholder="1회 가격(원)"
+        aria-label="이 고객만 따로 정한 1회 가격"
+        onChange={(e) => onChange({ kind: 'fixed', price: e.target.value })}
+      />
+    ),
+  });
+  const current: Key | null = !value
+    ? null
+    : value.kind === 'plan'
+      ? `plan-${value.planId}`
+      : value.kind;
+
   return (
-    <fieldset className="choices">
-      {plans.map((p) => {
-        const price = planPriceOn(state, p.id, date);
-        return (
-          <label key={p.id} className="choice">
-            <input
-              type="radio"
-              name={name}
-              checked={value?.kind === 'plan' && value.planId === p.id}
-              onChange={() => onChange({ kind: 'plan', planId: p.id })}
-            />
-            <strong>{p.name}</strong>
-            <span className="muted">{price === null ? '이날 가격 없음' : `1회 ${won(price)}`}</span>
-          </label>
-        );
-      })}
+    <div className="flex flex-col gap-2">
+      <ChoiceList
+        label="기준 가격"
+        name={name}
+        options={options}
+        value={current}
+        onChange={(k) => {
+          if (k === 'inherit') onChange({ kind: 'inherit' });
+          else if (k === 'fixed')
+            onChange({ kind: 'fixed', price: value?.kind === 'fixed' ? value.price : '' });
+          else onChange({ kind: 'plan', planId: Number(k.slice(5)) });
+        }}
+      />
+      {(hidden > 0 || showAll) && all.some((p) => !fits(p)) && (
+        <Button
+          variant="ghost"
+          size="sm"
+          className="self-start"
+          onClick={() => setShowAll((v) => !v)}
+        >
+          {showAll ? `주 ${perWeek}회 가격만 보기` : `다른 횟수의 가격 ${hidden}개 보기`}
+        </Button>
+      )}
       {noneForCount && (
-        <p className="muted small">
+        <p className="m-0 text-sm text-zinc-600">
           주 {perWeek}회에 맞는 기준 가격이 없어요. 설정 &gt; 기준 가격에서 만들 수 있어요.
         </p>
       )}
-      {(hidden > 0 || showAll) && all.some((p) => !fits(p)) && (
-        <button type="button" className="link small" onClick={() => setShowAll((v) => !v)}>
-          {showAll ? `주 ${perWeek}회 가격만 보기` : `다른 횟수의 가격 ${hidden}개 보기`}
-        </button>
-      )}
-      {store !== null && (
-        <label className="choice">
-          <input
-            type="radio"
-            name={name}
-            checked={value?.kind === 'inherit'}
-            onChange={() => onChange({ kind: 'inherit' })}
-          />
-          가게 기본 단가 <span className="muted">1회 {won(store)}</span>
-        </label>
-      )}
-      <label className="choice">
-        <input
-          type="radio"
-          name={name}
-          checked={value?.kind === 'fixed'}
-          onChange={() =>
-            onChange({ kind: 'fixed', price: value?.kind === 'fixed' ? value.price : '' })
-          }
-        />
-        이 고객만 따로
-        {value?.kind === 'fixed' && (
-          <input
-            type="number"
-            min={0}
-            inputMode="numeric"
-            value={value.price}
-            placeholder="1회 가격(원)"
-            aria-label="이 고객만 따로 정한 1회 가격"
-            onChange={(e) => onChange({ kind: 'fixed', price: e.target.value })}
-          />
-        )}
-      </label>
       {all.length === 0 && (
-        <p className="muted small">
+        <p className="m-0 text-sm text-zinc-600">
           설정 &gt; 기준 가격에서 가격을 먼저 만들어 두면 선택만 하면 돼요.
         </p>
       )}
-    </fieldset>
+    </div>
   );
 }

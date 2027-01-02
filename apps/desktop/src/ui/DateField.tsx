@@ -73,13 +73,13 @@ export function DateField({
       <button
         ref={buttonRef}
         type="button"
-        className="date-field"
+        className="inline-flex h-10 cursor-pointer items-center gap-2 rounded-lg border border-solid border-zinc-200 bg-white px-3 text-[15px] font-medium whitespace-nowrap text-zinc-950 hover:not-disabled:bg-zinc-100"
         aria-label={`${label}: ${value ? dayLabel(value) : placeholder}`}
         aria-expanded={open}
         onClick={() => (open ? setOpen(false) : show())}
       >
         <CalendarDays size={18} aria-hidden />
-        {value ? dayLabel(value) : <span className="muted">{placeholder}</span>}
+        {value ? dayLabel(value) : <span className="text-zinc-600">{placeholder}</span>}
       </button>
       {open && (
         <div

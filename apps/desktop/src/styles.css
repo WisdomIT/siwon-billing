@@ -551,82 +551,6 @@ fieldset.choices legend {
   height: 20px;
 }
 
-.step {
-  margin: 16px 0;
-}
-
-.weekday-row {
-  display: flex;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 8px 0;
-}
-
-.weekday {
-  width: 56px;
-  height: 56px;
-  font-size: 1.15rem;
-  font-weight: 600;
-  padding: 0;
-}
-
-.weekday.on {
-  background: var(--brand);
-  color: #fff;
-  border-color: var(--brand);
-}
-
-.weekday.on:hover:not(:disabled) {
-  background: var(--brand-dark);
-}
-
-.weekday-num {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 4px;
-  font-weight: 600;
-}
-
-.weekday-num input {
-  width: 64px;
-  text-align: center;
-}
-
-.preview-box {
-  margin-top: 18px;
-  padding: 14px 16px;
-  background: var(--brand-soft);
-  border: 1px solid #f3cfc6;
-  border-radius: 10px;
-}
-
-.preview-box p {
-  margin: 8px 0 0;
-}
-
-.week-preview {
-  border-collapse: collapse;
-  margin: 12px 0;
-}
-
-.week-preview th,
-.week-preview td {
-  border: 1px solid var(--line);
-  padding: 8px 12px;
-  text-align: center;
-  min-width: 64px;
-}
-
-.week-preview th.start {
-  background: var(--brand-tint);
-}
-
-.week-preview td.changed {
-  background: var(--yellow);
-  font-weight: 600;
-}
-
 .inline {
   display: flex;
   gap: 12px;
@@ -636,28 +560,6 @@ fieldset.choices legend {
 }
 
 /* ── 고객 상세 ── */
-.cards {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 16px;
-}
-
-.card {
-  background: #fff;
-  border: 1px solid var(--line);
-  border-radius: 12px;
-  padding: 16px 18px;
-}
-
-.card h3 {
-  margin-top: 0;
-}
-
-.card .big {
-  font-size: 1.3rem;
-  font-weight: 600;
-  margin: 4px 0;
-}
 
 .timeline {
   list-style: none;
@@ -804,21 +706,6 @@ button.icon-btn {
   white-space: nowrap;
 }
 
-.list-table .ellipsis {
-  max-width: 240px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.list-table tr.clickable {
-  cursor: pointer;
-}
-
-.list-table tr.clickable:hover td {
-  background: var(--brand-soft);
-}
-
 .list-table.plans {
   max-width: 760px;
   margin-bottom: 8px;
@@ -874,11 +761,6 @@ button.icon-btn {
 }
 
 /* ── 날짜 고르기 (react-day-picker) ── */
-.date-field {
-  gap: 8px;
-  padding: 10px 16px;
-  font-weight: 600;
-}
 
 .date-pop {
   position: fixed;
@@ -925,11 +807,6 @@ button.icon-btn {
 .impact-list.scroll {
   max-height: 160px;
   overflow-y: auto;
-}
-
-.step .search {
-  margin-top: 6px;
-  max-width: 320px;
 }
 
 .segmented.big button {
