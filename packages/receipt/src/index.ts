@@ -5,12 +5,20 @@
  * 순수 함수: HTML 문자열을 돌려줄 뿐 파일·DOM에 접근하지 않는다.
  */
 export {
+  CELL_SIZE,
   RECEIPT_CSS,
+  SHEET_CSS,
+  SHEET_SIZE,
   escapeHtml,
   renderReceiptFragment,
   renderReceiptHtml,
+  renderSheetFragment,
+  renderSheetHtml,
+  type PerSheet,
+  type ReceiptLayout,
   type RenderOptions,
 } from './render';
+export { planSheets, type SheetPlan, type SheetPlanResult } from './sheets';
 export {
   amountRows,
   footnotes,

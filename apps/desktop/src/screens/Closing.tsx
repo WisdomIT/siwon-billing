@@ -5,7 +5,7 @@
 import type { Command, InvoiceSnapshot } from '@siwon/commands';
 import { renderReceiptHtml } from '@siwon/receipt';
 import { dates, type YM } from '@siwon/engine';
-import { Check, CircleAlert, FileCheck2, FileDown, FolderOpen, Search, Wallet } from 'lucide-react';
+import { Check, CircleAlert, FileCheck2, FolderOpen, Printer, Search, Wallet } from 'lucide-react';
 import { useMemo, useState, type ReactNode } from 'react';
 import { Badge } from '../components/ui/badge';
 import { Button } from '../components/ui/button';
@@ -18,7 +18,7 @@ import { Input } from '../components/ui/input';
 import { NoticeBar } from '../components/ui/notice-bar';
 import { PageHead } from '../components/ui/page-head';
 import { Segmented } from '../components/ui/segmented';
-import { backupNow, openReceiptFolder, saveReceiptFiles, toBackendError } from '../data/backend';
+import { backupNow, openReceiptFolder, toBackendError } from '../data/backend';
 import { localClock } from '../data/dataStore';
 import { useData } from '../data/useData';
 import { matchesCustomer } from './Customers';
@@ -30,16 +30,19 @@ import {
   type ClosingRow,
 } from '../lib/closing';
 import { addMonths, dayLabel, monthLabel, won } from '../lib/format';
-import { filesForMonth, filesForOne, RECEIPT_FONT_CSS } from '../lib/receiptExport';
+import { RECEIPT_FONT_CSS } from '../lib/receiptExport';
 import { AdjustmentEditor, adjustmentText } from '../ui/AdjustmentEditor';
 import { useApply } from '../ui/apply';
 import { Modal } from '../ui/Modal';
 import { Notice } from '../ui/Notice';
+import { PrintDialog } from '../ui/PrintDialog';
 import { ReceiptFrame } from '../ui/ReceiptFrame';
 
 const signed = (n: number) => `${n > 0 ? '+' : '−'}${won(Math.abs(n))}`;
 
 type StatusFilter = 'all' | 'todo' | 'issued';
+
+const CHECK = 'm-0 size-5 shrink-0 cursor-pointer accent-zinc-950 disabled:cursor-default';
 
 /** 상태 이름. 인원 미입력이 남은 곳은 발행 전이라도 따로 알린다 */
 function statusOf(r: ClosingRow): { text: string; alert: boolean } {
@@ -78,17 +81,31 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
   const [issueOpen, setIssueOpen] = useState<ClosingRow[] | null>(null);
   const [correctId, setCorrectId] = useState<number | null>(null);
   const [adjustId, setAdjustId] = useState<number | null>(null);
-  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  /** 출력에서 뺀 고객 (기본은 발행한 곳 모두 선택) */
+  const [unselected, setUnselected] = useState<ReadonlySet<number>>(new Set());
+  const [printing, setPrinting] = useState<InvoiceSnapshot[] | null>(null);
   const [saved, setSaved] = useState<{ path: string; text: string } | null>(null);
   const [allChecks, setAllChecks] = useState(false);
-  const issuedSnaps = rows.flatMap((r) => (r.issued ? [r.issued] : []));
 
   const todo = rows.filter((r) => !r.invoice && r.status !== 'empty');
   const issuedRows = rows.filter((r) => r.invoice);
   const visible = rows
     .filter((r) => (filter === 'all' ? true : filter === 'issued' ? !!r.invoice : todo.includes(r)))
     .filter((r) => matchesCustomer(r.customer, query));
+  const visiblePrintable = visible.filter((r) => r.issued);
   const byId = (id: number | null) => rows.find((r) => r.customer.id === id) ?? null;
+  const printable = issuedRows.filter((r) => r.issued);
+  const selected = printable.filter((r) => !unselected.has(r.customer.id));
+  const selectedSnaps = selected.flatMap((r) => (r.issued ? [r.issued] : []));
+  const toggle = (ids: number[], on: boolean) =>
+    setUnselected((set) => {
+      const next = new Set(set);
+      for (const id of ids) {
+        if (on) next.delete(id);
+        else next.add(id);
+      }
+      return next;
+    });
   const opened = byId(openId);
   const correcting = byId(correctId);
   const adjusting = byId(adjustId);
@@ -120,39 +137,6 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
         : `${monthLabel(month)} 영수증 ${targets.length}곳 발행`;
     if (await apply(commands, summary)) setIssueOpen(null);
   };
-
-  /** 발행본만 파일로 만든다(미리보기는 저장하지 않음) */
-  const saveFiles = async (
-    make: () => Promise<{ name: string; data: Uint8Array }[]>,
-    text: string,
-  ) => {
-    setSaved(null);
-    setProgress({ done: 0, total: 1 });
-    try {
-      const files = await make();
-      const path = await saveReceiptFiles(month, files);
-      setSaved({ path, text: `${text} (${files.length}개 파일)` });
-      notify(`영수증 파일을 만들었어요: ${text}`);
-    } catch (e) {
-      notify(
-        typeof e === 'object' && e !== null && 'code' in e
-          ? toBackendError(e).message
-          : '영수증 파일을 만들지 못했어요. 앱을 종료한 뒤 다시 실행해 주세요.',
-        'error',
-      );
-    } finally {
-      setProgress(null);
-    }
-  };
-
-  const saveOne = (snap: InvoiceSnapshot) =>
-    void saveFiles(() => filesForOne(snap), `${snap.customer.name} ${monthLabel(month)}`);
-
-  const saveMonth = () =>
-    void saveFiles(
-      () => filesForMonth(month, issuedSnaps, (done, total) => setProgress({ done, total })),
-      `${monthLabel(month)} ${issuedSnaps.length}곳`,
-    );
 
   /** 발행 전에 확인할 것: 고객별 한 줄 */
   const checks: { key: string; row: ClosingRow; text: string; date?: string }[] = rows.flatMap(
@@ -205,7 +189,7 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
             </Button>
           }
         >
-          영수증 파일 저장: {saved.text}
+          PDF 저장 완료: {saved.text}
           <span className="block text-sm font-normal break-all text-zinc-600">{saved.path}</span>
         </NoticeBar>
       )}
@@ -241,10 +225,30 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
             </p>
           ) : (
             <TableScroll className="max-h-[62vh] min-h-0">
-              <DataTable className="min-w-[640px]">
+              <DataTable className="min-w-[540px]">
                 <thead>
                   <tr>
-                    <Th>고객</Th>
+                    <Th>
+                      <label className="flex cursor-pointer items-center gap-2.5">
+                        <input
+                          type="checkbox"
+                          className={CHECK}
+                          aria-label="출력할 영수증 전체 선택"
+                          disabled={visiblePrintable.length === 0}
+                          checked={
+                            visiblePrintable.length > 0 &&
+                            visiblePrintable.every((r) => !unselected.has(r.customer.id))
+                          }
+                          onChange={(e) =>
+                            toggle(
+                              visiblePrintable.map((r) => r.customer.id),
+                              e.target.checked,
+                            )
+                          }
+                        />
+                        고객
+                      </label>
+                    </Th>
                     <Th className="text-right">수량</Th>
                     <Th className="text-right">금액</Th>
                     <Th>상태</Th>
@@ -258,9 +262,21 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
                     return (
                       <tr key={r.customer.id}>
                         <Td>
-                          <div className="font-semibold">{r.customer.name}</div>
-                          <div className="text-sm text-zinc-600">
-                            {r.customer.type === 'company' ? '회사' : '가정'}
+                          <div className="flex items-center gap-2.5">
+                            <input
+                              type="checkbox"
+                              className={CHECK}
+                              aria-label={`${r.customer.name} 영수증 출력 선택`}
+                              disabled={!r.issued}
+                              checked={!!r.issued && !unselected.has(r.customer.id)}
+                              onChange={(e) => toggle([r.customer.id], e.target.checked)}
+                            />
+                            <div>
+                              <div className="font-semibold">{r.customer.name}</div>
+                              <div className="text-sm text-zinc-600">
+                                {r.customer.type === 'company' ? '회사' : '가정'}
+                              </div>
+                            </div>
                           </div>
                         </Td>
                         <Td className="text-right whitespace-nowrap">{quantityOf(r)}</Td>
@@ -381,11 +397,15 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
               <span className="text-[15px] text-zinc-700">청구 합계</span>
               <span className="text-xl font-bold">{won(sum.monthTotal)}</span>
             </div>
-            {done ? (
-              <Button variant="primary" className="justify-center" onClick={onGoPayments}>
-                <Wallet size={18} aria-hidden /> 수금으로 이동
-              </Button>
-            ) : (
+            {printable.length > 0 && (
+              <div className="flex items-baseline justify-between gap-3 text-[15px]">
+                <span className="text-zinc-700">출력할 영수증</span>
+                <span className="font-semibold">
+                  {selected.length}곳 <span className="text-zinc-600">/ {printable.length}곳</span>
+                </span>
+              </div>
+            )}
+            {!done && (
               <Button
                 variant="primary"
                 className="justify-center"
@@ -395,9 +415,19 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
                 <FileCheck2 size={18} aria-hidden /> 영수증 {sum.ready.length}곳 발행
               </Button>
             )}
-            {issuedSnaps.length > 0 && (
-              <Button className="justify-center" onClick={saveMonth}>
-                <FileDown size={18} aria-hidden /> 영수증 파일 만들기 ({issuedSnaps.length})
+            {printable.length > 0 && (
+              <Button
+                variant={done ? 'primary' : 'outline'}
+                className="justify-center"
+                disabled={selected.length === 0}
+                onClick={() => setPrinting(selectedSnaps)}
+              >
+                <Printer size={18} aria-hidden /> 영수증 출력 ({selected.length})
+              </Button>
+            )}
+            {done && (
+              <Button className="justify-center" onClick={onGoPayments}>
+                <Wallet size={18} aria-hidden /> 수금으로 이동
               </Button>
             )}
             {!done && (
@@ -422,7 +452,7 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
           onGoToCell={(date) => onGoToCell(opened.customer.id, date)}
           onCorrect={() => setCorrectId(opened.customer.id)}
           onAdjust={() => setAdjustId(opened.customer.id)}
-          onSave={() => opened.issued && saveOne(opened.issued)}
+          onPrint={() => opened.issued && setPrinting([opened.issued])}
         />
       )}
       {adjusting && (
@@ -456,17 +486,13 @@ export function Closing({ month, onGoToCell, onGoPayments }: Props) {
           onClose={() => setCorrectId(null)}
         />
       )}
-      {progress && (
-        <Modal title="영수증 파일 만드는 중" onClose={() => undefined}>
-          <p className="m-0">
-            잠시만 기다려 주세요. {progress.total > 1 && `${progress.done} / ${progress.total}`}
-          </p>
-          <progress
-            value={progress.done}
-            max={progress.total}
-            className="h-2 w-full accent-zinc-950"
-          />
-        </Modal>
+      {printing && (
+        <PrintDialog
+          month={month}
+          snaps={printing}
+          onClose={() => setPrinting(null)}
+          onSaved={(path, text) => setSaved({ path, text })}
+        />
       )}
     </div>
   );
@@ -492,7 +518,7 @@ function ReceiptDialog({
   onGoToCell,
   onCorrect,
   onAdjust,
-  onSave,
+  onPrint,
 }: {
   row: ClosingRow;
   month: YM;
@@ -504,7 +530,7 @@ function ReceiptDialog({
   onGoToCell: (date: string) => void;
   onCorrect: () => void;
   onAdjust: () => void;
-  onSave: () => void;
+  onPrint: () => void;
 }) {
   const state = useData();
   const [show, setShow] = useState<'issued' | 'current'>('issued');
@@ -547,8 +573,8 @@ function ReceiptDialog({
           )}
           <Button onClick={onClose}>닫기</Button>
           {row.invoice && (
-            <Button variant="ghost" className="mr-auto" onClick={onSave}>
-              <FileDown size={18} aria-hidden /> 파일로 저장
+            <Button variant="ghost" className="mr-auto" onClick={onPrint}>
+              <Printer size={18} aria-hidden /> 출력
             </Button>
           )}
         </>

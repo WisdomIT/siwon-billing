@@ -50,6 +50,11 @@
 - 왼쪽 할 일에 "오늘 인원 미입력"이 보여요. 누르면 한 줄씩 숫자를 입력하고 Enter로 넘어가는 창이 열려요.
 - 월 표에서 인원 미입력 칸은 빨갛게 보여요. 주문이 없던 날은 그 칸을 눌렀다가 0인 채로 나오면 돼요.
 - 인원 미입력일이 남아 있으면 영수증을 발행할 수 없어요. [마감]에서 [인원 입력하기]를 누르면 그 칸으로 바로 이동해요.
+- 마감 화면에 [영수증 출력]이 생겼어요. 발행한 영수증 중에서 출력할 고객을 선택하고, 종이 한 장에 1개·2개·4개씩 넣어 인쇄하거나 PDF로 저장할 수 있어요.
+- 여러 개를 넣은 종이는 점선을 따라 자르면 돼요. 작게 넣어도 배달한 날 달력은 그대로 나와요.
+- 거래명세서는 항상 한 장에 1곳씩 나와요.
+- PDF는 한 파일로 모으거나 고객별로 따로 저장할 수 있어요.
+- 영수증을 이미지 파일로 저장하는 기능은 없어졌어요. 인쇄와 PDF만 남았어요.
 
 ### 개발
 
@@ -61,6 +66,7 @@
 - 엔진: `PatternVersion.quantityMode`(`fixed`/`daily`), `CalendarResult.unconfirmed`, `diffCalendars`의 `firstEntryDates` (TC47~TC56)
 - 마이그레이션 0004: `pattern_versions.quantity_mode`. 명령 `pattern.addVersion`·`customer.create`에 `quantityMode`, 발행 거절 코드 `UNCONFIRMED_DAYS`
 - 화면: `lib/daily.ts`, `ui/OrderDialog.tsx`, 월 표 `target`(칸 바로 열기). `Modal`은 `data-autofocus`를 먼저 찾음
+- 영수증 출력(#32 7단계): `@siwon/receipt`에 작은 모양(`half`·`quarter`), `renderSheetFragment`, `planSheets` 추가. `ui/PrintDialog.tsx`, Rust 명령 `print_window`. PNG 저장(`filesForOne`·`filesForMonth`) 제거.
 
 ## [0.3.0] - 2026-12-01
 

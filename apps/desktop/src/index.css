@@ -37,3 +37,40 @@
     border: 0 solid;
   }
 }
+
+/* 영수증 인쇄: 화면에서는 숨겨 두고, 인쇄할 때는 이것만 보인다 (lib/receiptExport.ts) */
+#siwon-print {
+  display: none;
+}
+
+@media print {
+  @page {
+    size: A4 portrait;
+    margin: 0;
+  }
+
+  html,
+  body {
+    background: #fff !important;
+    zoom: 1 !important;
+  }
+
+  body > *:not(#siwon-print) {
+    display: none !important;
+  }
+
+  #siwon-print {
+    display: block;
+  }
+
+  #siwon-print img {
+    display: block;
+    width: 210mm;
+    height: 297mm;
+    break-after: page;
+  }
+
+  #siwon-print img:last-child {
+    break-after: auto;
+  }
+}

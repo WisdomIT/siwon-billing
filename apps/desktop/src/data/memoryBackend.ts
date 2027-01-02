@@ -117,7 +117,7 @@ export const memoryBackend = {
   /** 브라우저 개발용: 파일마다 내려받기 */
   async saveReceiptFiles(month: string, files: { name: string; data: Uint8Array }[]) {
     for (const f of files) {
-      const type = f.name.endsWith('.pdf') ? 'application/pdf' : 'image/png';
+      const type = 'application/pdf';
       const url = URL.createObjectURL(new Blob([f.data.slice()], { type }));
       const a = document.createElement('a');
       a.href = url;
